@@ -461,3 +461,16 @@ it('tells the teacher the export timed out', async () => {
     await vi.advanceTimersByTimeAsync(120000);
     expect(notice().textContent).toBe(failed('Export timed out'));
 });
+
+it('closes the media player of the page before the editor covers it', async () => {
+    const closeAll = vi.fn();
+    vi.stubGlobal('exeMediaHost', {closeAll});
+    await start();
+    expect(closeAll).toHaveBeenCalledTimes(1);
+});
+
+it('opens over a page whose media host cannot close anything', async () => {
+    vi.stubGlobal('exeMediaHost', {});
+    await start();
+    expect(document.querySelector('#exeweb-editor-overlay')).not.toBeNull();
+});

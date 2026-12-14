@@ -1,0 +1,22 @@
+{
+    "version": 1,
+    "source": "src/shared/security/previewSandbox.ts",
+    "sandboxTokens": [
+        "allow-scripts",
+        "allow-forms",
+        "allow-popups",
+        "allow-downloads",
+        "allow-presentation",
+        "allow-popups-to-escape-sandbox"
+    ],
+    "permissionsPolicy": "camera=(), microphone=(), geolocation=(), payment=()",
+    "scriptableTypes": [
+        "text/html",
+        "application/xhtml+xml",
+        "image/svg+xml",
+        "application/xml",
+        "text/xml",
+        "application/pdf"
+    ],
+    "otherTypes": ["text/css", "application/javascript", "application/json", "image/png", "video/mp4"]
+}

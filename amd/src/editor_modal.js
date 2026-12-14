@@ -644,6 +644,12 @@ export const open = async(cmid, editorUrl, activityName, packageUrl, saveUrl, se
         return;
     }
 
+    // Close the external media player of this page, if one is open: its video
+    // would go on playing under the editor overlay about to open.
+    if (window.exeMediaHost && typeof window.exeMediaHost.closeAll === 'function') {
+        window.exeMediaHost.closeAll();
+    }
+
     editorOrigin = getOrigin(editorUrl);
     session = {
         controller: new AbortController(),
