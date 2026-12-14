@@ -37,6 +37,10 @@ phpunit.xml
 # JS test artifacts (Vitest)
 coverage/
 junit-js.xml
+
+# E2E artifacts (Playwright)
+test-results/
+playwright-report/
 .env
 
 /.stryker-tmp/

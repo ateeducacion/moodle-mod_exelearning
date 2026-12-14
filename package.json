@@ -2,14 +2,16 @@
   "name": "mod_exelearning",
   "version": "1.0.0",
   "private": true,
-  "description": "JavaScript unit tests (Vitest) for the mod_exelearning SCORM tracker.",
+  "description": "JavaScript unit tests (Vitest) + browser tests of the shipped external-media bundles (Playwright) for mod_exelearning.",
   "license": "GPL-3.0-or-later",
   "scripts": {
     "test:mutation:js": "stryker run",
     "test:js": "vitest run",
-    "test:js:coverage": "vitest run --coverage"
+    "test:js:coverage": "vitest run --coverage",
+    "test:e2e:embed": "playwright test -c playwright-embed.config.cjs"
   },
   "devDependencies": {
+    "@playwright/test": "^1.58.2",
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/vitest-runner": "^10.1.1",
     "@vitest/coverage-v8": "^5.1.2",

@@ -305,6 +305,22 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify the vendored external-media artifact
+        # eXeLearning core is canonical: this repo holds the BYTES and
+        # verifies them against the manifest core published, rather than a copy of the
+        # logic that could drift. --build-hash makes it a PROVENANCE check and not merely
+        # an integrity one: without it a locally rebuilt-and-resigned copy would pass.
+        #
+        # If this fails, a vendored file was edited here. Fix it in eXeLearning core and
+        # re-vendor; a local patch is invisible upstream and is overwritten next time.
+        run: |
+          # The expected hash is PINNED HERE, deliberately, and not read from the vendored
+          # manifest. A hash taken from the copy under test cannot say anything about that
+          # copy: file, digest and buildHash can all be rewritten together, and a check that
+          # trusted them would pass a consistent forgery. This line is the out-of-band half.
+          # Bump it in the same commit that re-vendors the artifact.
+          node js/exe_external_media/verify.mjs js/exe_external_media --build-hash "813a6588f785e845b62a987425486505abc2ffc926f56a46ae245d8f5f042bda"
+
       - name: JS unit tests with coverage
         run: npx vitest run --coverage --reporter=default --reporter=junit --outputFile=junit-js.xml
 
@@ -328,6 +344,32 @@ jobs:
           files: ./junit-js.xml
           flags: javascript
           disable_search: true
+
+  # Browser tests of the external-media bundles as this plugin ships them
+  # (js/exe_external_media and js/external_media_boot.js), with the package in a sandboxed
+  # frame without an origin, in Chromium, Firefox and WebKit. The config serves the
+  # checkout itself: no PHP, database or Moodle. The same command runs locally.
+  embed:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: External-media browser tests
+        run: npm run test:e2e:embed
 
   # Guards for the release pipeline. Static (DEC-78-01): a published release must
   # build the embedded editor from the matching editor TAG, never from the moving

@@ -22,4 +22,19 @@
     <version>v0.0.0-alpha</version>
     <license>AGPL-3.0-or-later</license>
   </library>
+  <!-- What the activity page and the packages load: the built pair of the eXeLearning
+       external-media library, vendored as eXeLearning core builds it and never patched
+       here (js/exe_external_media/verify.mjs checks both files against the manifest and
+       the dual-licence grant in CI). Both files are dual-licensed AGPL-3.0-or-later OR
+       GPL-3.0-or-later by their copyright holder, so this plugin distributes them under
+       GPLv3+ while eXeLearning ships the same files under AGPLv3+. Declared here because
+       they are an external component, not plugin-interface code. -->
+  <library>
+    <location>js/exe_external_media</location>
+    <name>eXeLearning external media (built bundle)</name>
+    <description>Host and child bundles of the eXeLearning external-media library, built by https://github.com/exelearning/exelearning (the digests of both files and the hash of the build are in exe-external-media.manifest.json; CI checks them against the build hash pinned in .github/workflows/ci.yml). view.php inlines the host bundle in the activity page and package_manager installs the child bundle in every package as libs/exe-external-media-child.min.js.</description>
+    <version>1.0.0</version>
+    <license>GPLv3+</license>
+    <licenseversion>3.0+</licenseversion>
+  </library>
 </libraries>

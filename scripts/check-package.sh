@@ -120,7 +120,8 @@ if [ "$sourcemarkers" -eq 0 ]; then
 fi
 
 # 4) Development-only paths stay out of the distributed plugin.
-for excluded in research scripts docs .github AGENTS.md composer.json codecov.yml tests/js infection.json5 build phpunit.xml tests/phpunit.xml; do
+for excluded in research scripts docs .github AGENTS.md composer.json codecov.yml tests/js infection.json5 build phpunit.xml tests/phpunit.xml \
+        tests/e2e playwright-embed.config.cjs; do
     if [ -e "$PKG/$excluded" ]; then
         report "$excluded must not ship in the release ZIP"
     fi

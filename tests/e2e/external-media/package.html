@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Package page</title>
+<!-- The part of the policy content.php sends with every package document
+     (player_iframe::content_headers()) that this page depends on: without it the browser
+     asks each provider for its frame before any script can take the frame away. -->
+<meta http-equiv="Content-Security-Policy" content="frame-src 'self'">
+<!-- What package_manager installs in every package as libs/exe-external-media-child.min.js. -->
+<script src="/js/exe_external_media/exe-external-media-child.min.js"></script>
+</head>
+<body>
+<iframe id="yt" title="A film" src="https://www.youtube.com/embed/aqz-KE-bpKQ?start=12" width="480" height="270"></iframe>
+<iframe id="dm" src="https://www.dailymotion.com/embed/video/x8abc12" width="480" height="270"></iframe>
+<iframe id="other" src="https://example.com/embed" width="300" height="200"></iframe>
+<iframe id="pdf" src="local.pdf" width="300" height="200"></iframe>
+<button id="drive" type="button">Ask for a video to drive</button>
+<output id="heard"></output>
+<script>
+// What the interactive-video iDevice does: ask this page's host for a video by id.
+document.getElementById('drive').addEventListener('click', function () {
+    var heard = document.getElementById('heard');
+    window.exeExternalMediaChild.media.openMedia({ provider: 'youtube', videoId: 'aqz-KE-bpKQ' }).then(function (media) {
+        if (!media) { heard.textContent = 'no host'; return; }
+        heard.textContent = 'asked ';
+        media.on('closed', function () { heard.textContent += 'closed '; });
+        media.on('error', function (event) { heard.textContent += 'error:' + event.code + ' '; });
+    });
+});
+</script>
+</body>
+</html>
