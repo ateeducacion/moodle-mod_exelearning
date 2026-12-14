@@ -158,6 +158,53 @@ editor remains):
 * **Styles**: upload eXeLearning style packages (`.zip`), list and
   enable/disable the uploaded and built-in styles, and optionally block users
   from importing styles bundled inside an `.elpx` — all on this page.
+* **Package isolation** (always on; no administration setting turns it off): the
+  eXeLearning package runs in a sandboxed, **opaque-origin** iframe so its JavaScript
+  cannot read or modify the surrounding Moodle page, its cookies or the session; SCORM
+  scoring is relayed to Moodle over a validated `postMessage` bridge, and the package
+  is served by `content.php` with a grant in the URL so its assets load without the
+  session cookie, which a frame without an origin cannot rely on and `content.php`
+  ignores. Its Content-Security-Policy names the package's own files, not the site.
+  The grant opens that one
+  activity's package, read-only, until the viewer logs out of that session and for at
+  most two hours — never the `sesskey`, and not the viewer's site-wide file key. Where
+  the frame cannot render (a guest or a visitor who is not logged in, who cannot redeem
+  a grant; a host that cannot serve an opaque iframe), a notice is shown instead of
+  falling back to a same-origin frame. The one exception is for development: the PHP
+  constant `EXELEARNING_UNSAFE_LEGACY_IFRAME`, which the Moodle Playground blueprint of
+  this repository defines because the Playground's service worker (PHP-WASM) cannot
+  serve an opaque iframe, shows the package same-origin. Never define it on a real
+  site. See
+  [DEC-9999-01](./research/decisiones/adr/DEC-9999-01-visor-de-origen-opaco-con-concesion-de-contenido-por-sesion.md) and
+  the limits listed in [docs/TRACKING.md](./docs/TRACKING.md#residual-risk).
+
+### External embeds (YouTube/Vimeo/PDF) in Secure mode
+
+The opaque-origin sandbox also disables **embedded YouTube/Vimeo players and PDFs**: the
+sandbox propagates to every frame the package creates, a provider's player does not work
+without an origin, and browsers block their PDF viewer there. So that authors can still
+use external media **without a separate subdomain**, the package and the activity page
+cooperate:
+
+- The child script put in the package (`libs/exe-external-media-child.min.js`) puts a box
+  where each external `<iframe>` was, naming the site it comes from, with a **Play**
+  button. Nothing is requested from a provider while the page loads.
+- When the learner presses the button, the activity page shows the video **in a panel
+  beside the package** (above it on a narrow screen), in a sandboxed cross-origin frame
+  it builds itself from the provider and id. The interactive-video iDevice has its
+  YouTube video played the same way and keeps its questions in the package.
+- What may be shown is the *External embed policy* setting: by default only the built-in
+  providers (YouTube, Vimeo, Dailymotion, EducaMadrid). Anything else stays a link, and the
+  panel says so with a link that opens in an ordinary tab.
+- A PDF is always offered as a link to the file.
+
+Both halves are the bundle eXeLearning core builds, vendored unmodified under
+`js/exe_external_media/`. This is independent of, and does not affect, the SCORM bridge.
+
+This plugin verifies the vendored bytes
+(`node js/exe_external_media/verify.mjs js/exe_external_media`), unit-tests how the
+activity page starts the bundle (`npm run test:js` — Vitest), and runs the shipped bundles in Chromium, Firefox and WebKit against a page laid
+out like the activity page (`npm run test:e2e:embed` — Playwright, no Moodle needed).
 
 ## The embedded editor is a release artifact
 
@@ -223,9 +270,13 @@ attempts, and delete attempts from the teacher report (the grade is
 recalculated). Completion can require a passing grade (SCORM-style, see
 [DEC-0-10](./research/decisiones/adr/DEC-0-10-finalizacion-estilo-scorm.md)).
 
-Grading runtime uses a SCORM 1.2 bridge: a small `window.API` shim installed by
-`view.php` accepts `LMSSetValue` calls from the iDevice's bundled pipwerks
-wrapper and forwards them to `track.php`, which calls Moodle's `grade_update()`.
+Grading runtime uses a SCORM 1.2 bridge
+([DEC-9999-01](./research/decisiones/adr/DEC-9999-01-visor-de-origen-opaco-con-concesion-de-contenido-por-sesion.md)).
+The package runs in an opaque-origin sandboxed iframe served by `content.php` with a
+grant of its own (so its assets load without the session cookie): a `window.API` lives _inside_ the
+iframe and posts buffered scores to the Moodle page over a validated `postMessage`
+channel; the page (which holds the `sesskey`) forwards them to `track.php`, which calls
+Moodle's `grade_update()`.
 That bridge, plus the mobile web service below, is the whole tracking surface: an
 xAPI ingestion channel shipped in v4.0.2 and was removed again in
 [DEC-122-01](./research/decisiones/adr/DEC-122-01-retirada-canal-ingesta-xapi.md).

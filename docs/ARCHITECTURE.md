@@ -9,8 +9,11 @@
 A teacher uploads an `.elpx` (a ZIP with `content.xml`). `lib.php` stores it and extracts
 it to a per-revision file area; `local\package` parses `content.xml` and enumerates the
 **gradable iDevices**; `lib.php` registers one Moodle grade item per iDevice
-(multi-`itemnumber`). At view time `view.php` serves the package inside a sandboxed
-iframe and injects a SCORM 1.2 `window.API` shim; learner interactions are POSTed to
+(multi-`itemnumber`). At view time `view.php` shows the package in a sandboxed,
+opaque-origin iframe that reads its files through `content.php` with a grant of its own
+(`local\content_grant`); each package page has a SCORM 1.2 `window.API`, and what it
+buffers crosses to the activity page over a validated `postMessage` bridge. From there
+learner interactions are POSTed to
 `track.php`, normalised and scored **server-side** by `local\track`, recorded as
 attempts by `local\attempts`, and pushed to the gradebook by `lib.php`. The same scoring
 pipeline backs the `save_track` web service. `classes/external` exposes the API surface;
@@ -57,7 +60,8 @@ then advance the pointer and prune) → `exelearning_sync_grade_items()`. See
 `docs/EMBEDDED_EDITOR.md`.
 
 **Delivery + grading (learner):**
-`view.php` (sandboxed iframe + `window.API` shim, config from `tracking_endpoint`) → iDevice JS (pipwerks SCORM 1.2) →
+`view.php` (sandboxed opaque-origin iframe, relay configured from `tracking_endpoint`) → iDevice JS (pipwerks SCORM 1.2) →
+`window.API` in the package page (`libs/exe_scorm_bridge.js`) → `postMessage` → `js/scorm_bridge_relay.js` →
 POST `track.php` (sesskey confirmed from the JSON body, SEC-04, +
 `require_capability('mod/exelearning:savetrack')`)
 → `local\track::ingest()` (normalise/clamp, objectid routing, server-side overall

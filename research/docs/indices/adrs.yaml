@@ -76,3 +76,4 @@ items:
   - id: 'DEC-193-01', titulo: 'DEC-193-01-una-visita-continua-el-intento-sin-terminar', estado: None, fecha: None, ruta: 'decisiones/adr/DEC-193-01-una-visita-continua-el-intento-sin-terminar.md'
   - id: 'DEC-194-01', titulo: 'DEC-194-01-la-migracion-trae-el-historial-de-intentos', estado: None, fecha: None, ruta: 'decisiones/adr/DEC-194-01-la-migracion-trae-el-historial-de-intentos.md'
   - id: 'DEC-194-02', titulo: 'DEC-194-02-elp-antiguo-se-rechaza-explicando-como-convertirlo', estado: None, fecha: None, ruta: 'decisiones/adr/DEC-194-02-elp-antiguo-se-rechaza-explicando-como-convertirlo.md'
+  - id: 'DEC-9999-01', titulo: 'DEC-9999-01-visor-de-origen-opaco-con-concesion-de-contenido-por-sesion', estado: None, fecha: None, ruta: 'decisiones/adr/DEC-9999-01-visor-de-origen-opaco-con-concesion-de-contenido-por-sesion.md'
