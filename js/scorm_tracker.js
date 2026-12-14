@@ -427,6 +427,12 @@
      *   - cmid, trackurl, session: identity and endpoint.
      *   - getScoringDocument(): returns the iframe content document (default: reads
      *     #exelearningobject) for objectid resolution.
+     *   - transport(data, sync): optional sink for the buffered scores. When provided
+     *     it REPLACES the direct XHR (secure mode: js/scorm_bridge_shim.js posts the
+     *     data to the Moodle parent, which owns the authenticated request). It gets
+     *     {cmi, itemscores, answered, answeredat} and a sync flag, and returns false to signal failure
+     *     (keeps the buffer dirty for retry). When absent, the XHR path below runs
+     *     (legacy same-origin mode and the unit tests).
      *   - xhrFactory(): returns an XMLHttpRequest-like object (default: real XHR).
      *   - setTimeout / clearTimeout: timer functions (default: globals).
      *   - bindUnload: send what is still buffered when the page is left (default: true
@@ -443,6 +449,11 @@
      *     server remembers, for reportLocation(); without contentbase nothing is reported.
      *   - package: the package the viewer runs, sent back with every commit.
      *   - now(): the current time in milliseconds (default: Date.now).
+     *   - keep(state): called with the state of the attempt each time it changes, for
+     *     whoever has to hand it to another tracker.
+     *   - state: what the tracker of the package page before this one gave to keep(),
+     *     when each page has its own (secure mode: js/scorm_bridge_shim.js). The
+     *     attempt goes on from it, as it does when one tracker serves every page.
      *
      * @param {Object} config
      * @returns {{api: Object, destroy: Function, noteInteraction: Function, reportLocation: Function}}
@@ -460,6 +471,8 @@
         var setTimeoutFn = config.setTimeout || (typeof setTimeout !== 'undefined' ? setTimeout : null);
         var clearTimeoutFn = config.clearTimeout || (typeof clearTimeout !== 'undefined' ? clearTimeout : null);
         var xhrFactory = config.xhrFactory || function () { return new XMLHttpRequest(); };
+        var transport = config.transport || null;
+        var keep = config.keep || function () {};
         var getScoringDocument = config.getScoringDocument || function () {
             var fr = (typeof document !== 'undefined') && document.getElementById('exelearningobject');
             return fr && fr.contentDocument;
@@ -475,7 +488,8 @@
                     return navigator.sendBeacon(url, new Blob([body], { type: 'application/json' }));
                 } : null);
 
-        var errCode = '0', cmi = {}, dirty = false, autoTimer = null;
+        var kept = config.state || {};
+        var errCode = '0', cmi = kept.cmi || {}, dirty = !!kept.dirty, autoTimer = null;
         // Counts the writes, to tell whether anything was written while a commit travelled.
         var writes = 0;
         // The asynchronous commit still travelling, and how many times one the server
@@ -495,14 +509,14 @@
         }
         // Everything banked so far from cmi.suspend_data, keyed by objectid (both
         // payload formats converge on it; see captureItemScores).
-        var prevSuspend = {};
-        var itemScores = {};    // objectid => { scorepct, weighted, title }.
+        var prevSuspend = kept.prevSuspend || {};
+        var itemScores = kept.itemScores || {};    // objectid => { scorepct, weighted, title }.
         // The package's runtime seeds every gradable iDevice with a score of 0 as soon
         // as a page loads, and those writes are byte-identical to a real answer worth 0
         // (exelearning issue 2458). So the attempt starts only when a score is written
         // after the learner has interacted with an iDevice; until then nothing is sent,
         // and merely opening or reviewing the activity records no attempt.
-        var started = !awaitInteraction;
+        var started = !awaitInteraction || !!kept.started;
         // The package page (document) the learner last interacted with. Each page
         // seeds its own iDevices on load, so only an interaction on the page whose
         // score is being written can start the attempt.
@@ -517,14 +531,14 @@
         // (exelearning issue 2481) and only those get a per-iDevice result. answered
         // holds the iDevices a score write was attributed to; seeds holds each
         // iDevice's score when first captured, so a changed score counts too.
-        var answered = {};
-        var seeds = {};
+        var answered = kept.answered || {};
+        var seeds = kept.seeds || {};
         // When each iDevice's result was last captured. Every commit names all the
         // iDevices answered in this viewer, so one left open sends its earlier answers
         // again: the time lets the server keep a later one from another viewer.
-        var answeredAt = {};
+        var answeredAt = kept.answeredAt || {};
         // The iDevices whose results came from the server (see below).
-        var heldIds = {};
+        var heldIds = kept.heldIds || {};
         // The results a continued attempt already holds, as the server stored them
         // (DEC-193-01), banked exactly as if they had been captured earlier in this
         // sitting. They travel in the next commit, because the server recomputes the
@@ -619,14 +633,17 @@
 
         // Without interaction gating there is no attribution to report: omitting
         // answered keeps the server recording every scored iDevice.
-        function payload() {
-            var ids = awaitInteraction ? answeredIds() : undefined;
+        function answeredTimes(ids) {
             var times = ids && {};
             (ids || []).forEach(function (oid) {
                 if (answeredAt[oid]) { times[oid] = answeredAt[oid]; }
             });
+            return times;
+        }
+        function payload() {
+            var ids = awaitInteraction ? answeredIds() : undefined;
             return buildPayload(cmid, session, cmi, itemScores, sesskey, ids,
-                { answeredat: times, package: config.package });
+                { answeredat: answeredTimes(ids), package: config.package });
         }
 
         // Every commit carries everything buffered, so the one still travelling is
@@ -653,6 +670,22 @@
             // Before the attempt starts there is nothing to persist: report success and
             // keep the values buffered for the first real commit.
             if (!dirty || !started) { return true; }
+            // Secure mode: the page that holds the frame makes the request, and sends it
+            // again when it has to (js/scorm_bridge_shim.js posts this to it; that page
+            // has the sesskey, so none travels). What it took counts as sent; a sink
+            // that refuses or throws is a commit that was not recorded.
+            if (transport) {
+                var accepted = false;
+                try {
+                    var ids = awaitInteraction ? answeredIds() : undefined;
+                    accepted = transport({
+                        cmi: cmi, itemscores: itemScores, answered: ids, answeredat: answeredTimes(ids)
+                    }, sync === true) !== false;
+                } catch (te) { /* Not sent. */ }
+                if (!settle(accepted, writes)) { retry(); return false; }
+                keep(attemptState());
+                return true;
+            }
             var sent = writes;
             var body = payload();
             supersede();
@@ -718,7 +751,7 @@
         // A body the browser would refuse to keep alive goes synchronously instead, as
         // where keepalive is missing: Firefox and Safari still send it, Chromium cannot.
         function flush() {
-            if (keepalive && dirty && started) {
+            if (keepalive && !transport && dirty && started) {
                 var body = payload();
                 if (byteLength(body) <= KEEPALIVE_LIMIT) {
                     supersede();
@@ -856,6 +889,7 @@
                 if (k !== 'cmi.suspend_data' && SCORE_KEYS.indexOf(k) !== -1) {
                     schedule();
                 }
+                keep(attemptState());
                 return 'true';
             },
             LMSGetLastError: function () { return errCode; },
@@ -877,6 +911,18 @@
             }
             if (onFrameLoad) { document.removeEventListener('load', onFrameLoad, true); }
         }
+
+        // Everything the attempt needs to go on in another tracker (config.keep, config.state).
+        function attemptState() {
+            return {
+                cmi: cmi, prevSuspend: prevSuspend, itemScores: itemScores,
+                started: started, answered: answered, seeds: seeds, dirty: dirty,
+                answeredAt: answeredAt, heldIds: heldIds
+            };
+        }
+
+        // What the tracker before this one had not sent yet goes out from here.
+        if (dirty) { schedule(); }
 
         // Persist when the page is left. pagehide, not beforeunload: it is the one every
         // browser fires, phones included.
