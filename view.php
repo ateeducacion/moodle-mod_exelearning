@@ -191,6 +191,24 @@ if (!$mainfile) {
     if ($lmsexportwarning !== null) {
         echo $OUTPUT->notification($lmsexportwarning, \core\output\notification::NOTIFY_WARNING);
     }
+    // The package frame is opaque (secure mode) unless the development escape hatch is
+    // on. An opaque document cannot rely on the session cookie, so its URL carries a
+    // credential of its own and its subresources (CSS/JS/images) resolve against it.
+    // Secure mode is never downgraded to same-origin: where it cannot render (e.g.
+    // slasharguments off, or a service-worker host that cannot serve an opaque frame)
+    // the script in the frame never signals ready and the relay shows a "blocked by
+    // security configuration" notice, so an administrator fixes it.
+    $securemode = \mod_exelearning\local\ui\player_iframe::is_secure();
+    if ($securemode && (!isloggedin() || isguestuser())) {
+        // A guest has no account of their own for a grant to be made out to, and core's
+        // key login refuses guests. Say so here, instead of showing a frame that fails.
+        echo $OUTPUT->notification(
+            get_string('securemodeguest', 'mod_exelearning'),
+            \core\output\notification::NOTIFY_WARNING
+        );
+        echo $OUTPUT->footer();
+        die;
+    }
     // Pick up where the learner left off (DEC-193-01). Only for a learner whose work is
     // tracked: a preview leaves no trace (DEC-0-06) and the guest account is shared.
     $resumes = ($mode === 'grading') && has_capability('mod/exelearning:savetrack', $context) && !isguestuser();
@@ -202,20 +220,39 @@ if (!$mainfile) {
     $storedpage = $resumes ? \mod_exelearning\local\resume::location($exelearning, $context, (int) $USER->id) : null;
     $startpage = ($ideviceid === '' ? $storedpage : null) ?? 'index.html';
     $startdir = dirname($startpage);
-    $iframeurl = moodle_url::make_pluginfile_url(
-        $context->id,
-        'mod_exelearning',
-        'content',
-        (int) $exelearning->revision,
-        ($startdir === '.') ? '/' : '/' . $startdir . '/',
-        basename($startpage)
-    );
+    $grantnow = time();
+    if ($securemode) {
+        // Untrusted author JS in the frame can read this URL (a document can always read
+        // its own location) and send it anywhere, so the credential in it must open no
+        // more than the frame is shown: a grant for this viewer's session, this activity
+        // and this revision, read-only, gone within two hours and at logout, served by
+        // content.php (\mod_exelearning\local\content_grant).
+        $iframeurl = \mod_exelearning\local\content_grant::url(
+            (int) $cm->id,
+            (int) $exelearning->revision,
+            (int) $USER->id,
+            $grantnow,
+            null,
+            $startpage
+        );
+    } else {
+        $iframeurl = moodle_url::make_pluginfile_url(
+            $context->id,
+            'mod_exelearning',
+            'content',
+            (int) $exelearning->revision,
+            ($startdir === '.') ? '/' : '/' . $startdir . '/',
+            basename($startpage)
+        );
+    }
     // Make the in-package teacher-layer selector available via the package's own URL
     // parameter (eXeLearning core hides teacher content by default and exposes a
     // selector to show it with ?exe-teacher=1; see upstream exelearning#1772). This
     // replaces the former CSS injection that hid the selector (mod_exeweb parity): the
     // plugin no longer mutates the package. The per-activity teachermodevisible setting
     // alone controls it — when on, the selector is offered to every viewer; no role gate.
+    // The opaque frame needs nothing more: the parameter is in its src, and the package
+    // reads its own location.search.
     if (!empty($exelearning->teachermodevisible)) {
         $iframeurl->param('exe-teacher', '1');
     }
@@ -375,12 +412,14 @@ if (!$mainfile) {
         }
         echo html_writer::div($notice, 'alert alert-info mb-3');
     }
-    // SCORM 1.2 shim: injects window.API into the parent window of the iframe.
-    // pipwerks SCORM (used by eXeLearning v4 iDevices) calls `findAPI()`,
-    // walking `window.parent` looking for an `API` object with `LMSInitialize`.
-    // If not found, the iDevice shows "This page is not part of a SCORM package".
-    // Minimal viable implementation: buffers CMI pairs and sends them to
-    // track.php on LMSCommit/LMSFinish.
+    // SCORM 1.2 client. eXeLearning v4 iDevices use pipwerks SCORM, which calls
+    // findAPI() looking for an `API` object with LMSInitialize. In secure mode the
+    // package runs in an opaque-origin sandboxed frame and CANNOT reach this page:
+    // window.API lives INSIDE the frame (libs/exe_scorm_bridge.js, one tracker per
+    // package page) and its data is relayed here over a validated postMessage channel;
+    // this page makes the track.php request, so the session key stays on the trusted
+    // side. In legacy mode the package is same-origin, window.API is injected here in
+    // the parent, and the frame's pipwerks walks window.parent to find it.
     // One token groups all the commits of an attempt (DEC-0-07): a new one per page
     // load, or the stored one when this visit continues an unfinished attempt, so its
     // commits land on that attempt and are not charged as another one (DEC-193-01).
@@ -389,46 +428,139 @@ if (!$mainfile) {
         : \mod_exelearning\local\resume::issue_token((int) $exelearning->id, (int) $USER->id);
     $resumeconfig = [];
     if ($resumes) {
-        $resumeconfig = [
-            'contentbase' => moodle_url::make_pluginfile_url(
+        // Where the package is served from: a page of it is named by what follows this.
+        $contentbase = $securemode
+            ? \mod_exelearning\local\content_grant::url(
+                (int) $cm->id,
+                (int) $exelearning->revision,
+                (int) $USER->id,
+                $grantnow,
+                null,
+                ''
+            )
+            : moodle_url::make_pluginfile_url(
                 $context->id,
                 'mod_exelearning',
                 'content',
                 (int) $exelearning->revision,
                 '/',
                 ''
-            )->out(false),
+            );
+        $resumeconfig = [
+            'contentbase' => $contentbase->out(false),
             // The page the server remembers, which is not always the one this visit opens
-            // on: the tracker reports every page that is not this one.
+            // on: every page that is not this one is reported.
             'location' => $storedpage ?? 'index.html',
             'package'  => \mod_exelearning\local\resume::package_hash($exelearning),
         ] + ($openattempt ? ['cmi' => $openattempt->cmi, 'itemscores' => $openattempt->itemscores] : []);
     }
-
-    // The tracker logic is a single source of truth in js/scorm_tracker.js, also
-    // unit-tested with Vitest (tests/js/scorm_tracker.test.js). It is injected inline
-    // (not as an AMD module) so window.API is defined synchronously before the package
-    // iframe's pipwerks findAPI() runs — an async AMD load would race the SCO and break
-    // grading. The config (cmid, track URL, attempt token, sesskey, what the visit resumes)
-    // is built by tracking_endpoint, which keeps the session key out of the URL (SEC-04),
-    // and passed as JSON to the createScormApi() factory instead of string-substituted
-    // placeholders.
-    $scormcfg = json_encode(
-        \mod_exelearning\local\tracking_endpoint::scorm_config(
-            (int) $cm->id,
-            $mode,
-            $sessiontoken,
-            $resumeconfig
-        ),
-        JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+    // Tracker config (cmid, track URL, attempt token, sesskey, what the visit resumes).
+    // Built by tracking_endpoint, which keeps the session key out of the endpoint URL
+    // and in the POST body (SEC-04); both clients below consume the same array, and
+    // track.php validates it with require_body_sesskey().
+    $scormcfg = \mod_exelearning\local\tracking_endpoint::scorm_config(
+        (int) $cm->id,
+        $mode,
+        $sessiontoken,
+        $resumeconfig
     );
-    $trackerjs = file_get_contents(__DIR__ . '/js/scorm_tracker.js');
-    $bootjs = "\n(function () { window.API = window.exeScormTracker.createScormApi($scormcfg).api; })();";
-    echo html_writer::tag('script', $trackerjs . $bootjs);
+
+    // Emit an inline <script> that loads a js/ file of this plugin and boots it.
+    // Centralises the HTML-hardening JSON flags, the js/ path and the
+    // "\n(function () { ... })();" boot wrapper shared by the SCORM clients and the grant
+    // keeper below. %s in $boot is replaced by the encoded config. Injected inline so
+    // each listener is installed before the iframe loads — an async AMD load would race
+    // the SCO.
+    $emitinlinemodule = function (string $jsfile, array $cfg, string $boot): void {
+        $json = json_encode($cfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+        $js = file_get_contents(__DIR__ . '/js/' . $jsfile);
+        echo html_writer::tag('script', $js . "\n(function () { " . sprintf($boot, $json) . " })();");
+    };
+
+    // The mode was resolved once, above, so the SCORM client, the sandbox tokens and
+    // the content URL all agree.
+    if ($securemode) {
+        // This page's half of the bridge (js/scorm_bridge_relay.js, also unit-tested
+        // with Vitest). Injected inline so its message listener is installed before the
+        // frame loads and sends its first message. It validates each message by window
+        // identity (event.source === iframe.contentWindow), a closed action list and a
+        // per-view nonce, then makes the authenticated track.php POST, one at a time,
+        // and sends what is still unsaved when the page is left. The nonce is handed to
+        // the script in the frame during the handshake; the session key and the attempt
+        // token stay here and never cross the bridge. blockedid points at the hidden
+        // notice the relay shows if the frame never signals ready, i.e. secure mode
+        // could not render here.
+        $emitinlinemodule('scorm_bridge_relay.js', array_diff_key($scormcfg, ['cmi' => 1, 'itemscores' => 1]) + [
+            'iframeid' => 'exelearningobject',
+            'nonce' => random_string(32),
+            'blockedid' => 'exelearning-secure-blocked',
+        ], 'window.exeScormBridge.init(%s);');
+    } else {
+        // Legacy same-origin: host window.API in this parent window. The tracker logic
+        // is the single source of truth in js/scorm_tracker.js, also unit-tested with
+        // Vitest (tests/js/scorm_tracker.test.js). It is injected inline (not as an AMD
+        // module) so window.API is defined synchronously before the package iframe's
+        // pipwerks findAPI() runs — an async AMD load would race the SCO and break
+        // grading. Config is passed as JSON to the createScormApi() factory instead of
+        // string-substituted placeholders.
+        $emitinlinemodule(
+            'scorm_tracker.js',
+            $scormcfg,
+            'window.API = window.exeScormTracker.createScormApi(%s).api;'
+        );
+    }
+
+    // The external-media host: ONE vendored artifact
+    // (js/exe_external_media/exe-external-media-host.min.js), built and published by
+    // eXeLearning core.
+    //
+    // eXeLearning core is canonical. This plugin holds the BYTES and verifies them against
+    // the shipped manifest rather than holding a copy of the logic that could drift. Do
+    // NOT patch it here: a local edit is invisible upstream, is overwritten on the next
+    // re-vendor, and fails `node js/exe_external_media/verify.mjs` in CI in the meantime.
+    // Fix it in eXeLearning core and re-vendor.
+    //
+    // No provider's player works inside an opaque package. The child half put in the
+    // package shows a box with a button where each external embed was; when the learner
+    // presses it, this page shows the content in the panel beside the package
+    // (#exelearning-media), if the site's policy allows it. An interactive video asks for
+    // its video the same way and drives it over the same private channel. The host talks
+    // to a provider's frame by raw postMessage, so this trusted page never loads the
+    // YouTube IFrame API or the Vimeo SDK, and nothing is requested from a provider
+    // before the learner asks. Inlined like the SCORM relay so the listener is installed
+    // before the frame loads. Not in legacy mode: same-origin, external players already
+    // work in the package and the child stays dormant.
+    if ($securemode) {
+        $externalmedia = file_get_contents(__DIR__ . '/js/exe_external_media/exe-external-media-host.min.js');
+        $embedcfg = json_encode([
+            // Which providers there are is the bundle's to know; the site says only
+            // whether anything else may be shown (the embedmode setting).
+            'mode' => \mod_exelearning\local\ui\player_iframe::embed_mode(),
+            // What the bundle labels its player panel with, keyed by its own English text.
+            'strings' => [
+                'Close' => get_string('mediapanelclose', 'mod_exelearning'),
+                'Close video' => get_string('mediapanelclosevideo', 'mod_exelearning'),
+                'Open in a new window' => get_string('mediapanelnewwindow', 'mod_exelearning'),
+                'Play video' => get_string('mediapanelplay', 'mod_exelearning'),
+                'The browser paused the video. Press Play to continue.' => get_string('mediapanelresume', 'mod_exelearning'),
+                'This content cannot be shown here.' => get_string('mediapanelblocked', 'mod_exelearning'),
+                'Video player' => get_string('mediapaneltitle', 'mod_exelearning'),
+            ],
+        ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+        // The script that starts the bundle on this page, kept in a file of its own so
+        // the tests run it against the bundle that ships (tests/js/external_media_boot.test.js).
+        $boot = file_get_contents(__DIR__ . '/js/external_media_boot.js');
+        echo html_writer::tag(
+            'script',
+            $externalmedia . "\n" . $boot . "\nwindow.exeLearningExternalMedia.init(" . $embedcfg . ");"
+        );
+    }
 
     // Fullscreen control (issue #13 #6, DEC-13-03): a right-aligned button above the
-    // player. The iframe already advertises allow="fullscreen"; amd/src/fullscreen.js
-    // drives the Fullscreen API on it (and falls back to vendor-prefixed methods).
+    // player. amd/src/fullscreen.js drives the Fullscreen API (and falls back to
+    // vendor-prefixed methods) on the stage, not on the frame alone: the panel an
+    // external video plays in is part of the activity, and a question in the package
+    // and the player it paused must both stay on screen.
     echo html_writer::div(
         html_writer::tag(
             'button',
@@ -438,39 +570,78 @@ if (!$mainfile) {
                     'type' => 'button',
                     'class' => 'btn btn-sm btn-outline-secondary',
                     'id' => 'exelearning-fullscreen-toggle',
-                    'data-target' => 'exelearningobject',
                     'aria-pressed' => 'false',
             ]
         ),
         'exelearning-toolbar d-flex justify-content-end mb-2'
     );
-    $PAGE->requires->js_call_amd('mod_exelearning/fullscreen', 'init', ['exelearningobject']);
+    $PAGE->requires->js_call_amd('mod_exelearning/fullscreen', 'init', ['exelearning-stage']);
 
-    // Package iframe. Sandbox policy documented in AN-008:
-    // allow-scripts: eXeLearning v4 uses jQuery + iDevice JS.
-    // allow-same-origin: relative paths to pluginfile.php/.../content/<rev>/.
-    // allow-popups: interactive-video, hidden-image, etc.
-    // allow-forms: quick-questions, form, scrambled-list, etc.
-    // allow-popups-to-escape-sandbox: popups load without restrictions.
-    // allow-downloads: <a download> links and the download-source-file iDevice's
-    // "Download .elpx" button, which rebuilds the package in the browser and saves it.
-    // Without it Chrome/Firefox silently drop every download the frame starts
-    // (exelearning/exelearning#2488). Same-origin script can already trigger
-    // downloads through the parent, so this grants no new capability.
-    // Explicitly BLOCKED (not included):
-    // allow-top-navigation: a malicious package must not change the parent URL.
-    // allow-modals: no alert/confirm/prompt, they are UX interruptions.
+    // Hidden notice the relay's watchdog reveals if the secure-mode iframe never
+    // signals ready (e.g. an environment that cannot serve an opaque-origin iframe,
+    // such as a PHP-WASM service-worker host). Secure mode is never silently
+    // downgraded to the weaker same-origin mode.
+    if ($securemode) {
+        echo html_writer::div(
+            get_string('securemodeblocked', 'mod_exelearning'),
+            'alert alert-warning',
+            ['id' => 'exelearning-secure-blocked', 'role' => 'alert', 'style' => 'display:none;']
+        );
+        // Shown by js/content_grant_keeper.js when the frame's grant could not be kept alive.
+        echo html_writer::div(
+            get_string('contentgrantexpired', 'mod_exelearning') . ' '
+                . html_writer::link($PAGE->url, get_string('reload')),
+            'alert alert-warning',
+            ['id' => 'exelearning-grant-expired', 'role' => 'alert', 'style' => 'display:none;']
+        );
+    }
+
+    // Package iframe. The sandbox token list depends on the iframe security mode
+    // (\mod_exelearning\local\ui\player_iframe). Both modes
+    // omit allow-top-navigation (a package must not change the parent URL) and
+    // allow-modals; secure mode also omits allow-same-origin (opaque origin, so the
+    // package cannot reach this page) and allow-popups-to-escape-sandbox. Both modes
+    // grant allow-downloads so <a download> links and the download-source-file
+    // iDevice's "Download .elpx" button work (exelearning/exelearning#2488).
+    // The frame shares a row with the panel this page plays an external video in when
+    // the package asks for one (secure mode: an opaque document cannot host a provider's
+    // player). The panel comes after the frame, so Tab leaves the package into the
+    // player; styles.css puts it beside the frame, or above it on a narrow screen.
+    echo html_writer::start_div('exelearning-stage', ['id' => 'exelearning-stage']);
     echo html_writer::tag('iframe', '', [
         'src'    => $iframeurl->out(false),
-        'name'   => 'exelearningobject',
+        // The frame's name is all an opaque frame has from this page before its scripts
+        // run: what a continued attempt left behind travels in it.
+        'name'   => \mod_exelearning\local\ui\player_iframe::frame_name($securemode ? $openattempt : null),
         'id'     => 'exelearningobject',
         'title'  => format_string($exelearning->name),
         'width'  => '100%',
         'height' => '650',
         'allow'  => 'fullscreen',
-        'sandbox' => 'allow-scripts allow-same-origin allow-popups allow-forms allow-popups-to-escape-sandbox allow-downloads',
+        'sandbox' => \mod_exelearning\local\ui\player_iframe::sandbox_tokens(),
         'style'  => 'border: 1px solid var(--bs-border-color, #dee2e6); border-radius: .5rem;',
     ]);
+    if ($securemode) {
+        echo html_writer::div('', 'exelearning-media', ['id' => 'exelearning-media']);
+    }
+    echo html_writer::end_div();
+    if ($securemode) {
+        // The grant in the frame's URL runs out within two hours. This page asks for
+        // more time shortly before, over its own session, for as long as it is open.
+        $emitinlinemodule('content_grant_keeper.js', [
+            'iframeid' => 'exelearningobject',
+            'noticeid' => 'exelearning-grant-expired',
+            'cmid' => (int) $cm->id,
+            // How long, not until when: the learner's clock need not agree with ours.
+            'lifetime' => \mod_exelearning\local\content_grant::expiry($grantnow) - $grantnow,
+            'margin' => 5 * MINSECS,
+            'retry' => 30,
+            'serviceurl' => (new moodle_url('/lib/ajax/service.php', [
+                'sesskey' => sesskey(),
+                'info' => 'mod_exelearning_renew_content_grant',
+            ]))->out(false),
+        ], 'window.exeContentGrant.keep(%s);');
+    }
 
     // Teacher-only content is hidden by default inside the eXeLearning package and
     // revealed via the ?exe-teacher=1 URL parameter appended to the iframe src above

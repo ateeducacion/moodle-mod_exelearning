@@ -1,0 +1,269 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+namespace mod_exelearning;
+
+use advanced_testcase;
+use mod_exelearning\local\ui\player_iframe;
+
+/**
+ * Tests for the package iframe security mode, sandbox policy and response headers.
+ *
+ * @package    mod_exelearning
+ * @category   test
+ * @copyright  2026 ATE (Área de Tecnología Educativa)
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @covers     \mod_exelearning\local\ui\player_iframe
+ */
+final class player_iframe_test extends advanced_testcase {
+    /**
+     * The default (no config set) must be the secure, isolated mode.
+     */
+    public function test_default_mode_is_secure(): void {
+        $this->resetAfterTest();
+        $this->assertSame(player_iframe::MODE_SECURE, player_iframe::resolve_mode());
+        $this->assertTrue(player_iframe::is_secure());
+    }
+
+    /**
+     * The dev-only escape hatch defaults off: with no constant or env var set, the mode is secure.
+     */
+    public function test_unsafe_legacy_defaults_off(): void {
+        $this->assertFalse(player_iframe::is_unsafe_legacy());
+        $this->assertSame(player_iframe::MODE_SECURE, player_iframe::resolve_mode());
+    }
+
+    /**
+     * The dev-only EXELEARNING_UNSAFE_LEGACY_IFRAME escape hatch (here through its env var) switches
+     * to the same-origin legacy iframe and drops the CSP sandbox directive, so a service worker that
+     * only serves same-origin documents (the php-wasm Playground) can load the package CSS/JS. This
+     * path is never reachable from a Moodle setting.
+     */
+    public function test_unsafe_legacy_env_enables_same_origin(): void {
+        putenv('EXELEARNING_UNSAFE_LEGACY_IFRAME=1');
+        try {
+            $this->assertTrue(player_iframe::is_unsafe_legacy());
+            $this->assertSame(player_iframe::MODE_LEGACY, player_iframe::resolve_mode());
+            $this->assertFalse(player_iframe::is_secure());
+            $this->assertStringContainsString('allow-same-origin', player_iframe::sandbox_tokens());
+            $this->assertStringContainsString('allow-downloads', player_iframe::sandbox_tokens());
+            $csp = player_iframe::content_security_policy('https://moodle.example.net');
+            $this->assertStringNotContainsString('sandbox', $csp);
+            // Same-origin and served through pluginfile.php: the site is its source.
+            $this->assertStringContainsString("default-src 'self' https://moodle.example.net;", $csp);
+        } finally {
+            putenv('EXELEARNING_UNSAFE_LEGACY_IFRAME');
+        }
+    }
+
+    /**
+     * The package always runs in an opaque origin: the sandbox tokens MUST drop
+     * allow-same-origin and allow-popups-to-escape-sandbox, keep the scripts/popups/forms
+     * the iDevices need plus allow-downloads (without it the browser drops the package's
+     * downloads, e.g. the "Download .elpx" button), and never grant top navigation or modals.
+     */
+    public function test_secure_sandbox_tokens(): void {
+        $tokens = player_iframe::sandbox_tokens();
+        $list = explode(' ', $tokens);
+
+        $this->assertContains('allow-scripts', $list);
+        $this->assertContains('allow-popups', $list);
+        $this->assertContains('allow-forms', $list);
+        $this->assertContains('allow-downloads', $list);
+
+        $this->assertNotContains('allow-same-origin', $list);
+        $this->assertNotContains('allow-popups-to-escape-sandbox', $list);
+        $this->assertNotContains('allow-top-navigation', $list);
+        $this->assertNotContains('allow-top-navigation-by-user-activation', $list);
+        $this->assertNotContains('allow-modals', $list);
+    }
+
+    /**
+     * Permissions-Policy denies sensors/hardware but never fullscreen (the iframe
+     * grants it and iDevices use it).
+     */
+    public function test_permissions_policy(): void {
+        $pp = player_iframe::permissions_policy();
+        $this->assertStringContainsString('camera=()', $pp);
+        $this->assertStringContainsString('microphone=()', $pp);
+        $this->assertStringContainsString('geolocation=()', $pp);
+        $this->assertStringNotContainsString('fullscreen', $pp);
+    }
+
+    /**
+     * The CSP hardens object/base/framing and lets the package load its own files and
+     * nothing else of this site, while keeping the inline/eval scripts eXeLearning needs.
+     */
+    public function test_content_security_policy(): void {
+        $wwwroot = 'https://moodle.example.net/sub';
+        $own = 'https://moodle.example.net/sub/mod/exelearning/content.php/';
+        $csp = player_iframe::content_security_policy($wwwroot);
+
+        // A frame without an origin can still send requests to the site that frames it: no
+        // source list may name the site as a whole.
+        $this->assertStringContainsString("default-src $own;", $csp);
+        $this->assertStringContainsString("form-action $own;", $csp);
+        $this->assertSame(1, substr_count($csp, "'self'"), 'only frame-ancestors');
+        $this->assertDoesNotMatchRegularExpression(
+            '~https://moodle\.example\.net(?!/sub/mod/exelearning/content\.php/)~',
+            $csp
+        );
+        $this->assertStringContainsString("object-src 'none'", $csp);
+        $this->assertStringContainsString("base-uri 'none'", $csp);
+        $this->assertStringContainsString("frame-ancestors 'self'", $csp);
+        // A sandbox directive keeps the document opaque even when opened outside the
+        // iframe (e.g. its URL opened in a new tab), so author JS cannot run as
+        // Moodle's origin. Tokens mirror the secure iframe sandbox, allow-downloads included
+        // (a CSP sandbox applies to the document itself).
+        $this->assertStringContainsString('; sandbox ' . player_iframe::sandbox_tokens(), $csp);
+        $this->assertStringContainsString('allow-downloads', $csp);
+        // The download-source-file iDevice compresses in blob: workers (fflate).
+        $this->assertStringContainsString("worker-src $own blob:;", $csp);
+        $this->assertStringContainsString("connect-src $own;", $csp);
+        // Inline + eval'd scripts are required by the eXeLearning engine.
+        $this->assertStringContainsString("'unsafe-inline'", $csp);
+        $this->assertStringContainsString("'unsafe-eval'", $csp);
+        // Strict (default): NO bare `https:` in ANY source list, so the grant in the URL
+        // cannot be sent out via img/script/media; only explicit origins like
+        // https://host (followed by //) are allowed.
+        $this->assertDoesNotMatchRegularExpression('~\bhttps:(?!//)~', $csp);
+        // The package frames nothing but its own files: a provider is framed by the
+        // activity page, on demand, so no provider is requested while the package loads.
+        $this->assertStringContainsString("frame-src $own;", $csp);
+        $this->assertStringNotContainsString('youtube', $csp);
+        $this->assertStringNotContainsString('vimeo', $csp);
+    }
+
+    /**
+     * content_headers() emits Referrer-Policy + nosniff on every secure-mode file and adds
+     * the document-level CSP + Permissions-Policy for an HTML document, whose sources are
+     * under $CFG->wwwroot (a site in a subdirectory included). The package always renders
+     * secure.
+     */
+    public function test_content_headers(): void {
+        $this->resetAfterTest();
+
+        // Secure (default) + HTML document: all four headers.
+        $headers = player_iframe::content_headers('index.html', 'https://moodle.example.net/sub');
+        $this->assertArrayHasKey('Content-Security-Policy', $headers);
+        $this->assertArrayHasKey('Permissions-Policy', $headers);
+        $this->assertSame('no-referrer', $headers['Referrer-Policy']);
+        $this->assertSame('nosniff', $headers['X-Content-Type-Options']);
+        $this->assertStringContainsString(
+            'connect-src https://moodle.example.net/sub/mod/exelearning/content.php/;',
+            $headers['Content-Security-Policy']
+        );
+
+        // Secure + non-HTML subresource: the per-file headers still apply (the grant
+        // rides in the URL of CSS/JS too), but not the document-level CSP.
+        $sub = player_iframe::content_headers('libs/base.css', 'https://moodle.example.net');
+        $this->assertSame('no-referrer', $sub['Referrer-Policy']);
+        $this->assertSame('nosniff', $sub['X-Content-Type-Options']);
+        $this->assertArrayNotHasKey('Content-Security-Policy', $sub);
+        $this->assertArrayNotHasKey('Permissions-Policy', $sub);
+
+        // A browser runs script in more than HTML: an SVG image or an XML document opened
+        // by its own URL is a document too, on the Moodle origin with the session cookie.
+        foreach (['img/logo.svg', 'img/LOGO.SVG', 'data/feed.xml', 'page.xhtml', 'page.xht', 'old.htm'] as $scriptable) {
+            $doc = player_iframe::content_headers($scriptable, 'https://moodle.example.net');
+            $this->assertArrayHasKey('Content-Security-Policy', $doc, $scriptable);
+            $this->assertStringContainsString('sandbox ', $doc['Content-Security-Policy'], $scriptable);
+        }
+        foreach (['img/photo.png', 'libs/common.js', 'doc.pdf', 'not-html.txt'] as $inert) {
+            $this->assertArrayNotHasKey(
+                'Content-Security-Policy',
+                player_iframe::content_headers($inert, 'https://moodle.example.net'),
+                $inert
+            );
+        }
+    }
+
+    /**
+     * The compatible CSP profile re-opens img/media to https: (documented weaker), while the
+     * package iframe still renders opaque-origin (the CSP sandbox directive is unchanged).
+     */
+    public function test_csp_compatible_profile_allows_external_https(): void {
+        $this->resetAfterTest();
+        set_config('cspprofile', player_iframe::CSP_COMPATIBLE, 'mod_exelearning');
+        $own = 'https://moodle.example.net/mod/exelearning/content.php/';
+        $csp = player_iframe::content_security_policy('https://moodle.example.net');
+        $this->assertMatchesRegularExpression('~img-src[^;]*\bhttps:(?!//)~', $csp);
+        $this->assertMatchesRegularExpression('~media-src[^;]*\bhttps:(?!//)~', $csp);
+        // Frames stay closed even here: an external one cannot work in the sandbox.
+        $this->assertStringContainsString("frame-src $own;", $csp);
+        // And what it may ask this site for is no wider than in the strict profile.
+        $this->assertStringContainsString("connect-src $own;", $csp);
+        $this->assertStringContainsString("form-action $own;", $csp);
+        $this->assertStringContainsString('sandbox allow-scripts allow-popups allow-forms allow-downloads', $csp);
+        $this->assertStringContainsString("worker-src $own blob:;", $csp);
+    }
+
+    /**
+     * csp_profile() defaults to strict; an unset or unrecognised value fails safe to strict.
+     */
+    public function test_csp_profile_defaults_strict(): void {
+        $this->resetAfterTest();
+        $this->assertSame(player_iframe::CSP_STRICT, player_iframe::csp_profile());
+        set_config('cspprofile', 'bogus', 'mod_exelearning');
+        $this->assertSame(player_iframe::CSP_STRICT, player_iframe::csp_profile());
+        set_config('cspprofile', player_iframe::CSP_COMPATIBLE, 'mod_exelearning');
+        $this->assertSame(player_iframe::CSP_COMPATIBLE, player_iframe::csp_profile());
+    }
+
+    /**
+     * The external-embed policy defaults to strict; an unset or unrecognised value fails safe
+     * to strict, and 'open' must be explicitly configured.
+     */
+    public function test_embed_mode_defaults_strict(): void {
+        $this->resetAfterTest();
+        $this->assertSame(player_iframe::EMBED_STRICT, player_iframe::embed_mode());
+        set_config('embedmode', 'bogus', 'mod_exelearning');
+        $this->assertSame(player_iframe::EMBED_STRICT, player_iframe::embed_mode());
+        set_config('embedmode', player_iframe::EMBED_OPEN, 'mod_exelearning');
+        $this->assertSame(player_iframe::EMBED_OPEN, player_iframe::embed_mode());
+    }
+
+    /**
+     * The frame is named for the page, unless the visit continues an attempt in an opaque
+     * frame: then its name carries what the attempt left behind, for the script in the
+     * frame to start from, and nothing that identifies the attempt to the server.
+     */
+    public function test_frame_name_carries_a_continued_attempt(): void {
+        $this->assertSame('exelearningobject', player_iframe::frame_name(null));
+
+        $name = player_iframe::frame_name((object) [
+            'attempt' => 2,
+            'sessiontoken' => 'attempt-token',
+            'cmi' => ['cmi.suspend_data' => '{"a":1}', 'cmi.core.lesson_status' => 'incomplete'],
+            'itemscores' => ['idevice-1' => ['scorepct' => 50, 'weighted' => 5, 'title' => 'Quiz']],
+        ]);
+
+        $this->assertStringStartsWith(player_iframe::STATE_PREFIX, $name);
+        $this->assertSame(
+            ['resume' => [
+                'cmi' => ['cmi.suspend_data' => '{"a":1}', 'cmi.core.lesson_status' => 'incomplete'],
+                'itemscores' => ['idevice-1' => ['scorepct' => 50, 'weighted' => 5, 'title' => 'Quiz']],
+            ]],
+            json_decode(substr($name, strlen(player_iframe::STATE_PREFIX)), true)
+        );
+        $this->assertStringNotContainsString('attempt-token', $name);
+        // The script in the frame looks for the same start.
+        $this->assertStringContainsString(
+            "var STATE = '" . player_iframe::STATE_PREFIX . "';",
+            file_get_contents(__DIR__ . '/../js/scorm_bridge_shim.js')
+        );
+    }
+}
