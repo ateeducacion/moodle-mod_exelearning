@@ -347,6 +347,7 @@ $string['report_user']       = 'User';
 $string['reportedgrade']      = 'Reported grade';
 $string['reports']           = 'Reports';
 $string['resetattempts']     = 'Delete all attempts and grades';
+$string['resultsnotsaved'] = 'Your latest results could not be saved. Check your connection and try again before you leave this page.';
 $string['resumeattempt'] = 'You are continuing attempt {$a}. The results you already obtained still count, even though the activities are shown unanswered.';
 $string['resumeattempt_new'] = 'Start a new attempt';
 $string['reviewmode']         = 'Students may review attempts';

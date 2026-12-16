@@ -489,11 +489,20 @@ if (!$mainfile) {
         // the script in the frame during the handshake; the session key and the attempt
         // token stay here and never cross the bridge. blockedid points at the hidden
         // notice the relay shows if the frame never signals ready, i.e. secure mode
-        // could not render here.
+        // could not render here; unsaved is the one it shows when a result could not be
+        // saved, with its text for each state.
         $emitinlinemodule('scorm_bridge_relay.js', array_diff_key($scormcfg, ['cmi' => 1, 'itemscores' => 1]) + [
             'iframeid' => 'exelearningobject',
             'nonce' => random_string(32),
             'blockedid' => 'exelearning-secure-blocked',
+            'unsaved' => [
+                'id' => 'exelearning-unsaved',
+                'failed' => get_string('resultsnotsaved', 'mod_exelearning'),
+                'saving' => get_string('saving', 'repository'),
+                'saved' => get_string('changessaved'),
+                'maxattemptsreached' => get_string('error_maxattemptsreached', 'mod_exelearning'),
+                'attemptdeleted' => get_string('error_attemptdeleted', 'mod_exelearning'),
+            ],
         ], 'window.exeScormBridge.init(%s);');
     } else {
         // Legacy same-origin: host window.API in this parent window. The tracker logic
@@ -608,6 +617,18 @@ if (!$mainfile) {
     // player). The panel comes after the frame, so Tab leaves the package into the
     // player; styles.css puts it beside the frame, or above it on a narrow screen.
     echo html_writer::start_div('exelearning-stage', ['id' => 'exelearning-stage']);
+    if ($securemode) {
+        // Filled and shown by js/scorm_bridge_relay.js when a result could not be saved.
+        // Inside the stage, so it is on screen in fullscreen too.
+        echo html_writer::div(
+            html_writer::span('') . ' ' . html_writer::tag('button', get_string('retry'), [
+                'type' => 'button',
+                'class' => 'btn btn-sm btn-secondary',
+            ]),
+            'exelearning-unsaved alert alert-warning mb-0',
+            ['id' => 'exelearning-unsaved', 'role' => 'alert', 'style' => 'display:none;']
+        );
+    }
     echo html_writer::tag('iframe', '', [
         'src'    => $iframeurl->out(false),
         // The frame's name is all an opaque frame has from this page before its scripts

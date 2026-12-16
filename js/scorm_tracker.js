@@ -433,6 +433,9 @@
      *     {cmi, itemscores, answered, answeredat} and a sync flag, and returns false to signal failure
      *     (keeps the buffer dirty for retry). When absent, the XHR path below runs
      *     (legacy same-origin mode and the unit tests).
+     *   - hold(data): with a transport, called with the same data each time the package
+     *     writes something once the attempt has started, before any commit: what the
+     *     transport's other end has to send if the page is left before the commit.
      *   - xhrFactory(): returns an XMLHttpRequest-like object (default: real XHR).
      *   - setTimeout / clearTimeout: timer functions (default: globals).
      *   - bindUnload: send what is still buffered when the page is left (default: true
@@ -456,10 +459,11 @@
      *     attempt goes on from it, as it does when one tracker serves every page.
      *
      * @param {Object} config
-     * @returns {{api: Object, destroy: Function, noteInteraction: Function, reportLocation: Function}}
+     * @returns {{api: Object, destroy: Function, noteInteraction: Function, reportLocation: Function, saved: Function}}
      *          api is window.API; destroy stops its timers, its pagehide listener and every
      *          later request; noteInteraction records a learner interaction;
-     *          reportLocation records the package page the learner is on.
+     *          reportLocation records the package page the learner is on; saved records
+     *          whether the server recorded what the transport took.
      */
     function createScormApi(config) {
         config = config || {};
@@ -473,6 +477,7 @@
         var xhrFactory = config.xhrFactory || function () { return new XMLHttpRequest(); };
         var transport = config.transport || null;
         var keep = config.keep || function () {};
+        var hold = config.hold || null;
         var getScoringDocument = config.getScoringDocument || function () {
             var fr = (typeof document !== 'undefined') && document.getElementById('exelearningobject');
             return fr && fr.contentDocument;
@@ -640,6 +645,11 @@
             });
             return times;
         }
+        // What a commit carries, without who it is for.
+        function buffered() {
+            var ids = awaitInteraction ? answeredIds() : undefined;
+            return { cmi: cmi, itemscores: itemScores, answered: ids, answeredat: answeredTimes(ids) };
+        }
         function payload() {
             var ids = awaitInteraction ? answeredIds() : undefined;
             return buildPayload(cmid, session, cmi, itemScores, sesskey, ids,
@@ -672,15 +682,13 @@
             if (!dirty || !started) { return true; }
             // Secure mode: the page that holds the frame makes the request, and sends it
             // again when it has to (js/scorm_bridge_shim.js posts this to it; that page
-            // has the sesskey, so none travels). What it took counts as sent; a sink
-            // that refuses or throws is a commit that was not recorded.
+            // has the sesskey, so none travels). What it took is its to save from here on:
+            // it says later what became of it (saved()). A sink that refuses or throws is
+            // a commit that was not recorded.
             if (transport) {
                 var accepted = false;
                 try {
-                    var ids = awaitInteraction ? answeredIds() : undefined;
-                    accepted = transport({
-                        cmi: cmi, itemscores: itemScores, answered: ids, answeredat: answeredTimes(ids)
-                    }, sync === true) !== false;
+                    accepted = transport(buffered(), sync === true) !== false;
                 } catch (te) { /* Not sent. */ }
                 if (!settle(accepted, writes)) { retry(); return false; }
                 keep(attemptState());
@@ -890,6 +898,7 @@
                     schedule();
                 }
                 keep(attemptState());
+                if (hold && started) { hold(buffered()); }
                 return 'true';
             },
             LMSGetLastError: function () { return errCode; },
@@ -921,6 +930,10 @@
             };
         }
 
+        // What became of a commit the transport took: LMSGetLastError answers it, as it
+        // does for an asynchronous commit of this tracker's own.
+        function saved(ok) { errCode = ok ? '0' : '101'; }
+
         // What the tracker before this one had not sent yet goes out from here.
         if (dirty) { schedule(); }
 
@@ -930,7 +943,9 @@
             window.addEventListener('pagehide', flush);
         }
 
-        return { api: api, destroy: destroy, noteInteraction: noteInteraction, reportLocation: reportLocation };
+        return {
+            api: api, destroy: destroy, noteInteraction: noteInteraction, reportLocation: reportLocation, saved: saved
+        };
     }
 
     var exp = {

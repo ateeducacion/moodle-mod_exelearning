@@ -145,6 +145,33 @@ describe('shim activate (handshake + transport)', () => {
         expect(tracks[0].cmi['cmi.core.lesson_status']).toBe('completed');
     });
 
+    // Left before the commit, the page has only what it was handed as the score was written.
+    it('hands each score over as it is written, before any commit', () => {
+        const win = makeFakeWin();
+        activateAnswered(win);
+        deliver(win, { source: win.parent, data: { type: 'scorm', action: 'config', nonce: 'N3' } });
+        win.API.LMSSetValue('cmi.core.score.raw', '80');
+        expect(win.postedToParent.filter((m) => m.action === 'track')).toHaveLength(0);
+        const held = win.postedToParent.filter((m) => m.action === 'hold');
+        expect(held).toHaveLength(1);
+        expect(held[0]).toMatchObject({ type: 'scorm', exelearningBridge: 'N3', cmi: { 'cmi.core.score.raw': '80' } });
+    });
+
+    it('lets the package know what became of its commit', () => {
+        const win = makeFakeWin();
+        activateAnswered(win);
+        deliver(win, { source: win.parent, data: { type: 'scorm', action: 'config', nonce: 'N4' } });
+        win.API.LMSSetValue('cmi.core.score.raw', '80');
+        win.API.LMSCommit();
+        deliver(win, { source: win.parent, data: { type: 'scorm', action: 'saved', ok: false } });
+        expect(win.API.LMSGetLastError()).toBe('101');
+        // Only the Moodle page can say so.
+        deliver(win, { source: { other: true }, data: { type: 'scorm', action: 'saved', ok: true } });
+        expect(win.API.LMSGetLastError()).toBe('101');
+        deliver(win, { source: win.parent, data: { type: 'scorm', action: 'saved', ok: true } });
+        expect(win.API.LMSGetLastError()).toBe('0');
+    });
+
     it('ignores messages whose source is not the parent window', () => {
         const win = makeFakeWin();
         shim.activate(win);
@@ -390,7 +417,8 @@ describe('relay createRelay (message handling)', () => {
     function setup(answer = { ok: true, body: '{"ok":true,"attempt":1}' }, extra = {}) {
         const cw = { postMessage: vi.fn() };
         const iframe = { contentWindow: cw };
-        const doc = { getElementById: (id) => (id === 'exelearningobject' ? iframe : null) };
+        const elements = { exelearningobject: iframe, 'exelearning-unsaved': extra.notice || null };
+        const doc = { getElementById: (id) => elements[id] || null };
         const fetchCalls = [];
         const fetchImpl = (url, opts) => {
             fetchCalls.push({ url, opts });
@@ -421,17 +449,17 @@ describe('relay createRelay (message handling)', () => {
         const r = relay.createRelay(
             {
                 iframeid: 'exelearningobject', cmid: 42, trackurl: '/track.php?id=42',
-                session: 'tok', sesskey: 'SK', nonce: 'N',
+                session: 'tok', sesskey: 'SK', nonce: 'N', ...extra.config,
             },
             { document: doc, window: win, fetch: fetchImpl, sendBeacon: extra.sendBeacon || sendBeacon, xhr }
         );
-        const track = (raw = '90') => r.onMessage({
+        const track = (raw = '90', more = {}) => r.onMessage({
             source: cw,
-            data: { type: 'scorm', action: 'track', exelearningBridge: 'N', cmi: { 'cmi.core.score.raw': raw }, itemscores: {} },
+            data: { type: 'scorm', action: 'track', exelearningBridge: 'N', cmi: { 'cmi.core.score.raw': raw }, itemscores: {}, ...more },
         });
         // Lets the answer of a save be read.
         const settle = async () => { for (let i = 0; i < 5; i++) { await Promise.resolve(); } };
-        return { r, cw, fetchCalls, beaconCalls, xhrCalls, timers, listeners, track, settle };
+        return { r, cw, iframe, fetchCalls, beaconCalls, xhrCalls, timers, listeners, track, settle };
     }
 
     it('replies to ready (from the iframe) with the config + nonce', () => {
@@ -513,7 +541,7 @@ describe('relay createRelay (message handling)', () => {
     // is answered with HTTP 200 and the error in the body.
     it.each([
         ['a Moodle error and status 200', { ok: true, body: '{"error":"Invalid sesskey","errorcode":"invalidsesskey"}' }],
-        ['a refusal of the endpoint', { ok: false, body: '{"ok":false,"error":"maxattemptsreached"}' }],
+        ['an answer that asks to send it again', { ok: false, body: '{"ok":false,"error":"locktimeout"}' }],
         ['a page that is not the endpoint answer', { ok: true, body: '<!DOCTYPE html><html><body>Log in</body></html>' }],
         ['no answer at all', new Error('offline')],
     ])('keeps a result that got %s, tries again and sends it when the page is left', async (label, answer) => {
@@ -739,6 +767,185 @@ describe('relay createRelay (message handling)', () => {
         expect(xhrCalls).toHaveLength(1);
         expect(xhrCalls[0]).toMatchObject({ method: 'POST', url: '/track.php?id=42', async: false });
         expect(JSON.parse(xhrCalls[0].body).cmi['cmi.core.score.raw']).toBe(raw);
+    });
+
+    // The package writes a score and commits it up to half a second later, or not at all.
+    // Left before that, this page has only what the package handed over as it wrote it.
+    describe('what the package has written but not committed', () => {
+        it('is not sent until it is committed', async () => {
+            const { track, settle, fetchCalls } = setup();
+            track('70', { action: 'hold' });
+            await settle();
+            expect(fetchCalls).toHaveLength(0);
+            track('70');
+            expect(fetchCalls).toHaveLength(1);
+        });
+
+        it('is sent when the page is left before the commit', async () => {
+            const { r, track, beaconCalls } = setup();
+            track('70', { action: 'hold' });
+            r.flushBeacon();
+            expect(beaconCalls).toHaveLength(1);
+            expect(JSON.parse(await beaconCalls[0].blob.text()).cmi['cmi.core.score.raw']).toBe('70');
+        });
+
+        it('goes instead of an older result still waiting, which it contains', async () => {
+            const { r, track, settle, beaconCalls } = setup(new Error('offline'));
+            track('50');
+            await settle();
+            track('70', { action: 'hold' });
+            r.flushBeacon();
+            expect(beaconCalls).toHaveLength(1);
+            expect(JSON.parse(await beaconCalls[0].blob.text()).cmi['cmi.core.score.raw']).toBe('70');
+        });
+
+        it('sends nothing on leaving when the server has it, or a commit has replaced it', async () => {
+            const { r, track, settle, beaconCalls } = setup();
+            track('50', { action: 'hold' });
+            track('70');
+            await settle();
+            r.flushBeacon();
+            track('70', { action: 'hold' });
+            r.flushBeacon();
+            expect(beaconCalls).toHaveLength(0);
+        });
+    });
+
+    // Posting a message saves nothing: the package hears what became of its commit.
+    it('tells the package whether each commit was recorded', async () => {
+        const { cw, track, settle } = setup([new Error('offline'), { ok: true, body: '{"ok":true,"attempt":1}' }]);
+        track('70');
+        expect(cw.postMessage).not.toHaveBeenCalled();
+        await settle();
+        expect(cw.postMessage.mock.calls.map(([message]) => message)).toEqual([{ type: 'scorm', action: 'saved', ok: false }]);
+        track('80');
+        await settle();
+        expect(cw.postMessage.mock.calls.at(-1)[0]).toEqual({ type: 'scorm', action: 'saved', ok: true });
+    });
+
+    describe('telling the learner that a result could not be saved', () => {
+        const unsaved = {
+            id: 'exelearning-unsaved', failed: 'Not saved', saving: 'Saving', saved: 'Saved',
+            maxattemptsreached: 'No attempts left', attemptdeleted: 'Attempt deleted',
+        };
+        const recorded = { ok: true, body: '{"ok":true,"attempt":1}' };
+        function withNotice(answer) {
+            const notice = document.createElement('div');
+            notice.className = 'alert alert-warning';
+            notice.style.display = 'none';
+            notice.innerHTML = '<span></span> <button type="button">Retry</button>';
+            const all = setup(answer, { notice, config: { unsaved } });
+            const button = notice.querySelector('button');
+            return {
+                ...all, notice, button,
+                shown: () => (notice.style.display === 'none' ? null : notice.querySelector('span').textContent),
+                offers: () => button.style.display !== 'none',
+                useUpTries: async () => {
+                    await all.settle();
+                    for (let i = 0; i < 3; i++) { all.timers.at(-1).fn(); await all.settle(); }
+                },
+            };
+        }
+
+        it('says nothing while it is still trying, then says so and offers to try again', async () => {
+            const { track, settle, timers, shown, offers } = withNotice(new Error('offline'));
+            track('70');
+            await settle();
+            for (let i = 0; i < 3; i++) {
+                expect(shown()).toBeNull();
+                timers.at(-1).fn();
+                await settle();
+            }
+            expect(shown()).toBe('Not saved');
+            expect(offers()).toBe(true);
+        });
+
+        it('sends it again from the button, and says what came of it', async () => {
+            const offline = new Error('offline');
+            const { track, settle, fetchCalls, beaconCalls, r, timers, notice, button, shown, offers, useUpTries } = withNotice(
+                [offline, offline, offline, offline, offline, recorded]
+            );
+            track('70');
+            await useUpTries();
+
+            button.click();
+            expect(shown()).toBe('Saving');
+            await settle();
+            expect(fetchCalls).toHaveLength(5);
+            // Asked for by the learner: told at once, while it goes on trying.
+            expect(shown()).toBe('Not saved');
+
+            button.click();
+            await settle();
+            expect(fetchCalls).toHaveLength(6);
+            expect(JSON.parse(fetchCalls[5].opts.body).cmi['cmi.core.score.raw']).toBe('70');
+            expect(shown()).toBe('Saved');
+            expect(offers()).toBe(false);
+            expect(notice.classList.contains('alert-success')).toBe(true);
+            r.flushBeacon();
+            expect(beaconCalls).toHaveLength(0);
+
+            timers.at(-1).fn();
+            expect(shown()).toBeNull();
+        });
+
+        it('does not announce the same failure again at each automatic try', async () => {
+            const { track, settle, timers, notice, button, shown, useUpTries } = withNotice(new Error('offline'));
+            track('70');
+            await useUpTries();
+            button.click();
+            await settle();
+            expect(shown()).toBe('Not saved');
+            const text = notice.querySelector('span').firstChild;
+            timers.at(-1).fn();
+            await settle();
+            expect(notice.querySelector('span').firstChild).toBe(text);
+        });
+
+        it('gives the keyboard back to the package when the button it was on goes away', async () => {
+            const offline = new Error('offline');
+            const { track, settle, iframe, notice, button, useUpTries } = withNotice([offline, offline, offline, offline, recorded]);
+            iframe.focus = vi.fn();
+            document.body.append(notice);
+            track('70');
+            await useUpTries();
+            button.focus();
+            button.click();
+            await settle();
+            expect(iframe.focus).toHaveBeenCalledTimes(1);
+            notice.remove();
+        });
+
+        it('is settled by a later answer, which carries the one that was not saved', async () => {
+            const offline = new Error('offline');
+            const { track, settle, shown, useUpTries } = withNotice([offline, offline, offline, offline, recorded]);
+            track('70');
+            await useUpTries();
+            track('80');
+            await settle();
+            expect(shown()).toBe('Saved');
+        });
+
+        it('says nothing about a save that went well', async () => {
+            const { track, settle, shown } = withNotice(recorded);
+            track('70');
+            await settle();
+            expect(shown()).toBeNull();
+        });
+
+        // No retry changes these answers, so the learner is told at once and why.
+        it.each([
+            ['maxattemptsreached', { ok: false, body: '{"ok":false,"error":"maxattemptsreached"}' }, 'No attempts left'],
+            ['attemptdeleted', { ok: true, body: '{"ok":false,"error":"attemptdeleted"}' }, 'Attempt deleted'],
+        ])('gives the reason of a refusal (%s) and does not try again', async (label, answer, text) => {
+            const { track, settle, timers, fetchCalls, shown, offers } = withNotice(answer);
+            track('70');
+            await settle();
+            expect(shown()).toBe(text);
+            expect(offers()).toBe(false);
+            expect(timers).toHaveLength(0);
+            expect(fetchCalls).toHaveLength(1);
+        });
     });
 
     // The frame reads the package without the session cookie, so moving through its

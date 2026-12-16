@@ -21,13 +21,14 @@
  * can do is post its buffered SCORM data here. This relay validates every message and,
  * for accepted ones, makes the authenticated track.php request: the session key stays
  * on this page. It owns the saving from there on: one request at a time, the retries,
- * and what is still unsaved when the page is left.
+ * what is still unsaved when the page is left, and telling the package and the learner
+ * what became of it.
  *
  * Validation (defence in depth: track.php validates and clamps again, server-side):
  *   - event.source === iframe.contentWindow (window identity, the primary anchor:
  *     no other window can forge it, and an opaque origin has no useful event.origin);
- *   - type === 'scorm' and action in the closed list {ready, track};
- *   - a per-view nonce on 'track' messages;
+ *   - type === 'scorm' and action in the closed list {ready, location, hold, track};
+ *   - a per-view nonce on all of them but 'ready';
  *   - the payload shape (cmi is an object).
  * Unknown or invalid messages are ignored silently.
  *
@@ -48,6 +49,10 @@
     var BEACON_LIMIT = 60 * 1024;
     // How often, at most, Moodle is told the learner is still in the package.
     var TOUCH_INTERVAL = 60000;
+    // Answers of track.php that recorded nothing and that no retry changes.
+    var REFUSALS = ['maxattemptsreached', 'attemptdeleted'];
+    // How long "saved" stays on screen after a failure that was told.
+    var SAVED_SHOWN = 10000;
 
     /**
      * Whether a payload is a child -> parent score message (shape only).
@@ -68,6 +73,17 @@
      */
     function isLocationMessage(data) {
         return !!data && data.type === 'scorm' && data.action === 'location' && typeof data.href === 'string';
+    }
+
+    /**
+     * Whether a payload carries what the package wrote and has not committed (shape only).
+     *
+     * @param {*} data The event.data value.
+     * @returns {boolean} True for {type:'scorm', action:'hold', cmi:{...}}.
+     */
+    function isHoldMessage(data) {
+        return !!data && data.type === 'scorm' && data.action === 'hold'
+            && !!data.cmi && typeof data.cmi === 'object';
     }
 
     /**
@@ -100,9 +116,11 @@
      * Create a relay bound to a config + (injectable) environment.
      *
      * @param {Object} config {iframeid, cmid, trackurl, session, sesskey, nonce,
-     *     blockedid}, and what the visit resumes (DEC-193-01): contentbase (the address
-     *     the package is served from), location (the package page the server remembers)
-     *     and package (the package shown, sent back with every save).
+     *     blockedid}; unsaved, the notice for the learner (its element id and its text
+     *     by state: failed, saving, saved and each of REFUSALS); and what the visit
+     *     resumes (DEC-193-01): contentbase (the address the package is served from),
+     *     location (the package page the server remembers) and package (the package
+     *     shown, sent back with every save).
      * @param {Object} [deps] {document, window, fetch, sendBeacon, xhr} for testing.
      * @returns {Object} {init, onMessage, flushBeacon, postTrack, acceptTrack, startWatchdog}.
      */
@@ -132,6 +150,9 @@
         var retryTimer = null;
         // The last payload track.php confirmed: the same data again has nothing new.
         var confirmed = null;
+        // What the package has written since its last commit. Nothing sends it but
+        // leaving the page: its commit is at most half a second away.
+        var held = null;
         // Whether a save is waiting for its answer.
         var saving = false;
         // When Moodle last heard from this page. It has just served it.
@@ -205,10 +226,9 @@
             });
         }
 
-        // A request that has not answered in time is cancelled and taken as failed.
-        // accepted says whether an answer settles the request (a recorded save, unless
-        // the caller reads it another way).
-        function post(body, accepted) {
+        // What read() makes of the answer, or 'failed' without one. A request that has not
+        // answered in time is cancelled and taken as failed.
+        function post(body, read) {
             var abort = win && typeof win.AbortController === 'function' ? new win.AbortController() : null;
             var limit = abort ? win.setTimeout(function () { abort.abort(); }, REQUEST_TIMEOUT) : null;
             // Not kept alive: the browser refuses a kept-alive body over 64 KiB, and a
@@ -221,28 +241,55 @@
                 signal: abort ? abort.signal : undefined
             }).then(function (response) {
                 // The limit covers reading the answer too.
-                return response.text().then(function (text) {
-                    return (accepted || recorded)(response, text);
-                });
-            }).then(function (saved) {
+                return response.text().then(function (text) { return read(response, text); });
+            }).then(function (result) {
                 if (limit) { win.clearTimeout(limit); }
-                return saved;
+                return result;
             }, function () {
                 if (limit) { win.clearTimeout(limit); }
-                return false;
+                return 'failed';
             });
         }
 
-        // Whether the answer says the commit was recorded. A 2xx status alone does not:
-        // track.php is a Moodle AJAX script, and Moodle answers a failed one (expired
-        // session, rejected key) with HTTP 200 and the error in the body. The endpoint's
-        // own answer always has "ok", and names an error when it recorded nothing.
-        function recorded(response, text) {
-            if (!response.ok) { return false; }
-            try {
-                var answer = JSON.parse(text);
-                return !!answer && typeof answer.ok === 'boolean' && !answer.error;
-            } catch (e) { return false; }
+        // What became of a commit: 'recorded', one of REFUSALS, or 'failed'. A 2xx status
+        // alone does not say it was recorded: track.php is a Moodle AJAX script, and
+        // Moodle answers a failed one (expired session, rejected key) with HTTP 200 and
+        // the error in the body. The endpoint's own answer always has "ok", and names an
+        // error when it recorded nothing. "ok" is false without an error when the attempt
+        // was recorded and the gradebook refused the grade: nothing to send again.
+        function outcome(response, text) {
+            var answer = null;
+            try { answer = JSON.parse(text); } catch (e) { /* Not the endpoint's. */ }
+            if (answer && REFUSALS.indexOf(answer.error) !== -1) { return answer.error; }
+            return response.ok && answer && typeof answer.ok === 'boolean' && !answer.error ? 'recorded' : 'failed';
+        }
+
+        // What the learner is told about the saving, in the notice view.php leaves hidden:
+        // nothing while there are tries left, then that their answers are not saved, with
+        // a button to send them again, and what comes of that.
+        var unsaved = config.unsaved || {};
+        var telling = '';
+        function tell(state) {
+            // Written again, the same text would be read out again.
+            if (telling === state) { return; }
+            telling = state;
+            var box = doc && unsaved.id ? doc.getElementById(unsaved.id) : null;
+            if (!box) { return; }
+            box.style.display = state ? '' : 'none';
+            if (!state) { return; }
+            box.classList.toggle('alert-success', state === 'saved');
+            box.classList.toggle('alert-warning', state !== 'saved');
+            box.querySelector('span').textContent = unsaved[state] || '';
+            var button = box.querySelector('button');
+            var focused = button.ownerDocument.activeElement === button;
+            var useful = state === 'failed' || state === 'saving';
+            button.style.display = useful ? '' : 'none';
+            button.onclick = function () { tell('saving'); resend(); };
+            // The button is gone: the keyboard goes back to where the learner works.
+            if (focused && !useful && iframe()) { iframe().focus(); }
+            if (state === 'saved') {
+                win.setTimeout(function () { if (telling === 'saved') { tell(''); } }, SAVED_SHOWN);
+            }
         }
 
         // The package was told the data was saved when it handed it over, so a save
@@ -254,6 +301,13 @@
             }
         }
 
+        // Once more at once, with all its tries: asked for, or the connection is back.
+        function resend() {
+            retries = RETRIES;
+            if (retryTimer) { win.clearTimeout(retryTimer); retryTimer = null; }
+            save();
+        }
+
         // One save at a time: answered after a newer one, an older payload would put its
         // scores back. Whatever arrives meanwhile goes when this one is answered.
         function save() {
@@ -261,16 +315,23 @@
             if (!body || !fetchImpl || saving) { return; }
             saving = true;
             var answered;
-            try { answered = post(body); } catch (e) { answered = Promise.resolve(false); }
-            answered.then(function (saved) {
+            try { answered = post(body, outcome); } catch (e) { answered = Promise.resolve('failed'); }
+            answered.then(function (result) {
+                var saved = result === 'recorded';
+                // The failure is on screen: what comes next is told at once.
+                var told = telling && telling !== 'saved';
                 saving = false;
+                toFrame({ type: 'scorm', action: 'saved', ok: saved });
                 if (saved) {
                     confirmed = body;
                     if (pending === body) { pending = null; }
+                    if (told) { tell('saved'); }
                 }
                 if (pending && pending !== body) {
                     save();
                 } else if (!saved) {
+                    if (result !== 'failed') { retries = 0; }
+                    if (!retries || told) { tell(result); }
                     retry();
                 }
             });
@@ -278,6 +339,7 @@
 
         function postTrack(cmi, itemscores, answered, flush, answeredat) {
             var body = buildBody(cmi, itemscores, answered, answeredat);
+            held = null;
             // Already waiting to go, or what the server already has: nothing new.
             if (body === pending || (!pending && body === confirmed)) {
                 // Unless the package itself committed it: what is still waiting goes
@@ -321,11 +383,11 @@
             var answered;
             try {
                 answered = post(JSON.stringify({ id: cmid, sesskey: sesskey, cmi: {}, location: path }), located);
-            } catch (e) { answered = Promise.resolve(false); }
-            answered.then(function (ok) {
+            } catch (e) { answered = Promise.resolve('failed'); }
+            answered.then(function (result) {
                 locating = false;
                 if (path !== lastLocation) { sendLocation(); return; }
-                if (!ok && locationTries > 0 && win && win.setTimeout) {
+                if (result !== true && locationTries > 0 && win && win.setTimeout) {
                     locationTries--;
                     locationTimer = win.setTimeout(function () {
                         locationTimer = null;
@@ -352,14 +414,16 @@
         // over 64 KiB (sendBeacon answers false): that payload goes synchronously
         // instead, which Firefox and Safari still send while the page is left.
         function flushBeacon() {
-            if (!pending) { return; }
+            // What was written last, which carries all that was pending as well.
+            var body = held && held !== confirmed ? held : pending;
+            if (!body) { return; }
             try {
-                var blob = new Blob([pending], { type: 'application/json' });
+                var blob = new Blob([body], { type: 'application/json' });
                 if (beacon && blob.size <= BEACON_LIMIT && beacon(trackurl, blob)) { return; }
                 var xhr = xhrFactory();
                 xhr.open('POST', trackurl, false);
                 xhr.setRequestHeader('Content-Type', 'application/json');
-                xhr.send(pending);
+                xhr.send(body);
             } catch (e) {
                 // Chromium refuses a synchronous request while the page is left.
             }
@@ -375,8 +439,12 @@
             if (!fetchImpl || now - touched < TOUCH_INTERVAL) { return; }
             touched = now;
             try {
-                post(JSON.stringify({ id: cmid, session: session, sesskey: sesskey, cmi: {} }));
+                post(JSON.stringify({ id: cmid, session: session, sesskey: sesskey, cmi: {} }), outcome);
             } catch (e) { /* ignore */ }
+        }
+
+        function toFrame(message) {
+            try { iframe().contentWindow.postMessage(message, '*'); } catch (e) { /* The frame is gone. */ }
         }
 
         function onMessage(e) {
@@ -388,18 +456,16 @@
             if (isReadyMessage(data)) {
                 clearWatchdog();   // The frame is alive.
                 touch();           // And so is the learner: every page of a package says ready.
-                try {
-                    fr.contentWindow.postMessage({
-                        type: 'scorm',
-                        action: 'config',
-                        nonce: nonce
-                    }, '*');
-                } catch (e2) { /* ignore */ }
+                toFrame({ type: 'scorm', action: 'config', nonce: nonce });
                 return;
             }
             // From here on: a known action, its shape, and the nonce of this view.
             if (isLocationMessage(data) && !!nonce && data.exelearningBridge === nonce) {
                 reportLocation(data.href);
+                return;
+            }
+            if (isHoldMessage(data) && !!nonce && data.exelearningBridge === nonce) {
+                held = buildBody(data.cmi, data.itemscores, data.answered, data.answeredat);
                 return;
             }
             if (!acceptTrack(data, nonce)) { return; }
@@ -412,11 +478,11 @@
                 win.addEventListener('pagehide', flushBeacon, false);
                 // The retries cover a hiccup. After a longer cut the result would wait
                 // for the page to be left: send it when the connection is back.
-                win.addEventListener('online', function () { retries = RETRIES; save(); }, false);
+                win.addEventListener('online', resend, false);
                 // Back from the back-forward cache: a beacon the browser took on leaving
                 // is no proof the server stored it, so what was still pending goes again.
                 win.addEventListener('pageshow', function (event) {
-                    if (event && event.persisted) { retries = RETRIES; save(); }
+                    if (event && event.persisted) { resend(); }
                 }, false);
             }
             startWatchdog();

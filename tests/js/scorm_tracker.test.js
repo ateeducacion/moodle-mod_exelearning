@@ -201,6 +201,37 @@ describe('createScormApi transport with interaction gating', () => {
         expect(sent).toHaveLength(1);
         expect(sent[0].answered).toEqual(['ide-tf']);
     });
+
+    // The page that holds the frame may be left before the commit: what it then has to
+    // send is what was handed over as the package wrote it.
+    it('hands over each write as it is made, from the first answer on', () => {
+        document.body.innerHTML = '<div class="idevice_node" id="ide-tf"><button id="check">Check</button></div>';
+        const held = [];
+        const tracker = createScormApi({ transport: () => true, hold: (data) => { held.push(JSON.parse(JSON.stringify(data))); },
+            bindUnload: false, getScoringDocument: () => document, setTimeout: () => 0, clearTimeout: () => {} });
+        tracker.api.LMSInitialize('');
+        // What the package seeds as it loads is not an answer.
+        tracker.api.LMSSetValue('cmi.core.score.raw', '0');
+        expect(held).toEqual([]);
+        tracker.noteInteraction(document.getElementById('check'));
+        tracker.api.LMSSetValue('cmi.core.score.raw', '80');
+        expect(held).toHaveLength(1);
+        expect(held[0].cmi['cmi.core.score.raw']).toBe('80');
+        expect(held[0].answered).toEqual(['ide-tf']);
+    });
+
+    // The transport says only that the page took the commit. What the server made of it
+    // comes later, and LMSGetLastError answers that, as after an asynchronous commit.
+    it('answers LMSGetLastError with what became of the commit', () => {
+        const tracker = createScormApi({ transport: () => true, awaitInteraction: false,
+            bindUnload: false, getScoringDocument: () => document, setTimeout: () => 0, clearTimeout: () => {} });
+        tracker.api.LMSSetValue('cmi.core.score.raw', '80');
+        expect(tracker.api.LMSCommit()).toBe('true');
+        tracker.saved(false);
+        expect(tracker.api.LMSGetLastError()).toBe('101');
+        tracker.saved(true);
+        expect(tracker.api.LMSGetLastError()).toBe('0');
+    });
 });
 
 describe('parseSuspend (versioned exe12 payload, core PR #2209)', () => {

@@ -351,6 +351,7 @@ $string['report_user'] = '~Usuari';
 $string['reportedgrade'] = '~Qualificació informada';
 $string['reports'] = 'Informes';
 $string['resetattempts'] = '~Elimina tots els intents i qualificacions';
+$string['resultsnotsaved'] = '~Els teus darrers resultats no s\'han pogut desar. Comprova la connexió i torna-ho a provar abans de sortir d\'aquesta pàgina.';
 $string['resumeattempt'] = '~Esteu continuant l\'intent {$a}. Els resultats que ja heu obtingut continuen comptant, encara que les activitats es mostrin sense respondre.';
 $string['resumeattempt_new'] = '~Comença un intent nou';
 $string['reviewmode'] = '~Els estudiants poden revisar els intents';

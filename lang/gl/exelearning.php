@@ -351,6 +351,7 @@ $string['report_user'] = '~Usuario';
 $string['reportedgrade'] = '~Cualificación informada';
 $string['reports'] = 'Informes';
 $string['resetattempts'] = '~Eliminar todos os intentos e cualificacións';
+$string['resultsnotsaved'] = '~Os teus últimos resultados non se puideron gardar. Comproba a conexión e téntao de novo antes de saír desta páxina.';
 $string['resumeattempt'] = '~Estás a continuar o intento {$a}. Os resultados que xa obtiveches seguen contando, aínda que as actividades se mostren sen responder.';
 $string['resumeattempt_new'] = '~Comezar un intento novo';
 $string['reviewmode'] = '~Os estudantes poden revisar os intentos';

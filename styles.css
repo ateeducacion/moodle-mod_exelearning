@@ -118,6 +118,20 @@
     display: none;
 }
 
+/* The notice that a result could not be saved: above the package, on a row of its own.
+   In fullscreen it lies over the foot of the package, clear of its navigation buttons. */
+.exelearning-unsaved {
+    order: 1;
+}
+
+.exelearning-stage:fullscreen > .exelearning-unsaved {
+    position: absolute;
+    bottom: 0.5rem;
+    left: 0.5rem;
+    right: 0.5rem;
+    z-index: 1;
+}
+
 .exelearning-media .exe-media-panel {
     border: 1px solid var(--bs-border-color, #dee2e6);
     border-radius: 0.5rem;
@@ -158,6 +172,15 @@
     .exelearning-stage {
         flex-direction: row;
         align-items: flex-start;
+    }
+
+    .exelearning-stage:not(:fullscreen) {
+        flex-wrap: wrap;
+    }
+
+    .exelearning-unsaved {
+        order: -1;
+        flex: 0 0 100%;
     }
 
     .exelearning-stage > iframe {

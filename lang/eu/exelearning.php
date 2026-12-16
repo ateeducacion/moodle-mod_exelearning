@@ -351,6 +351,7 @@ $string['report_user'] = '~Erabiltzailea';
 $string['reportedgrade'] = '~Jakinarazitako kalifikazioa';
 $string['reports'] = 'Txostenak';
 $string['resetattempts'] = '~Ezabatu saialdi eta kalifikazio guztiak';
+$string['resultsnotsaved'] = '~Zure azken emaitzak ezin izan dira gorde. Egiaztatu konexioa eta saiatu berriro orri honetatik irten aurretik.';
 $string['resumeattempt'] = '~{$a}. saialdiarekin jarraitzen ari zara. Lehendik lortutako emaitzek balio dute oraindik, jarduerak erantzun gabe agertzen diren arren.';
 $string['resumeattempt_new'] = '~Hasi saialdi berri bat';
 $string['reviewmode'] = '~Ikasleek saialdiak berrikus ditzakete';

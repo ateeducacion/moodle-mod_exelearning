@@ -85,6 +85,16 @@
         return !!data && data.type === 'scorm' && data.action === 'config';
     }
 
+    /**
+     * Whether a postMessage payload says what became of a commit.
+     *
+     * @param {*} data The event.data value.
+     * @returns {boolean} True for a {type:'scorm', action:'saved'} message.
+     */
+    function isOutcomeMessage(data) {
+        return !!data && data.type === 'scorm' && data.action === 'saved';
+    }
+
     // Marks a window name as holding the state of an attempt.
     var STATE = 'exelearning-scorm:';
 
@@ -138,14 +148,15 @@
         // and clamps them server-side. Fire-and-forget; queued until the handshake
         // delivers the nonce. flush says the package itself asked for this commit
         // (LMSCommit, LMSFinish), which the page sends even when it is nothing new.
+        // Posting is not saving: the page answers later whether it was recorded.
         function send(msg) {
             msg.exelearningBridge = nonce;
             if (ready) { postToParent(msg); } else { queue.push(msg); }
         }
-        function transport(data, flush) {
+        function scores(action, data, flush) {
             send({
                 type: 'scorm',
-                action: 'track',
+                action: action,
                 cmi: data.cmi,
                 itemscores: data.itemscores,
                 answered: data.answered,
@@ -154,6 +165,7 @@
             });
             return true;
         }
+        function transport(data, flush) { return scores('track', data, flush); }
 
         // What the page before this one left, or, on the first page of a visit that
         // continues an unfinished attempt, what view.php put there for it (DEC-193-01).
@@ -161,14 +173,17 @@
         var resume = (state && state.resume) || {};
         var instance = tracker.createScormApi({
             transport: transport,
+            // Every score is handed over as it is written too: a message posted while the
+            // Moodle page is going away reaches nobody, so if it is left before the
+            // commit this is all it has to send.
+            hold: function (data) { scores('hold', data); },
             cmi: resume.cmi,
             itemscores: resume.itemscores,
             // Resolve per-iDevice objectids from THIS document (same frame), not the
             // parent's iframe element.
             getScoringDocument: function () { return win.document; },
-            // No beforeunload flush here: postMessage is async and may not reach the
-            // parent during unload. The parent's pagehide sendBeacon (relay) is the
-            // reliable unload safety net instead.
+            // No flush here as the page is left, for the same reason: the parent's
+            // pagehide sendBeacon (relay) sends what it was handed.
             bindUnload: false,
             state: state,
             // Leave the state for the next page of the package (see readState) each time
@@ -183,6 +198,7 @@
         function onMessage(e) {
             if (e.source !== parentwin) { return; }   // Only trust the hosting Moodle frame.
             var data = e.data;
+            if (isOutcomeMessage(data)) { instance.saved(data.ok === true); return; }
             if (!isParentMessage(data)) { return; }
             nonce = data.nonce;
             ready = true;
