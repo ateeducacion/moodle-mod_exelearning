@@ -864,6 +864,26 @@ final class resume_test extends advanced_testcase {
     }
 
     /**
+     * Two answers of the same second, the earlier one delayed on its way: the limit the
+     * server's clock sets on their times must not make them equal, or the last to arrive
+     * would win.
+     */
+    public function test_answers_of_the_same_second_keep_their_order(): void {
+        $activity = $this->create_activity();
+        [$instance, , , $student] = $activity;
+        $this->waitForSecond();
+        usleep(600000);
+        $second = time() * 1000;
+
+        $this->commit_timed($activity, [self::FIRST => 90, self::SECOND => 0], [self::FIRST => $second + 500]);
+        $this->commit_timed($activity, [self::FIRST => 40, self::SECOND => 0], [self::FIRST => $second + 100]);
+        // That viewer reported 20 as the attempt's score; the server says why it kept its own.
+        $this->assertDebuggingCalled();
+
+        $this->assertSame(90, resume::open_attempt($instance, (int) $student->id)->itemscores[self::FIRST]['scorepct']);
+    }
+
+    /**
      * A location request is answered for what became of the position, so the viewer
      * sends again only what may still be taken: a page it stored needs no other try,
      * nor does one that is not a page of the package, nor a preview's or the guest's.
