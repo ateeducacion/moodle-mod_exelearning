@@ -172,6 +172,21 @@ test('an activity in the package can ask for a video and is told when it is clos
     await expect(content(page).locator('#heard')).toHaveText('asked closed ');
 });
 
+test('opening the editor stops playback and the same package can play again', async ({ page }) => {
+    await providers(page);
+    await page.goto(ACTIVITY);
+    await box(page, 0).locator('button').click();
+    await expect(player(page)).toBeVisible();
+
+    await page.evaluate(() => window.exeMediaHost.closeAll());
+    await expect(player(page)).toHaveCount(0);
+    await content(page).locator('#drive').click();
+    await expect(player(page)).toBeVisible();
+    await page.evaluate(() => window.exeMediaHost.closeAll());
+    await expect(content(page).locator('#heard')).toHaveText('asked closed ');
+    await expect(player(page)).toHaveCount(0);
+});
+
 test('with no host on the page the learner keeps the link and is not left waiting', async ({ page }) => {
     const asked = await providers(page);
     await page.clock.install();

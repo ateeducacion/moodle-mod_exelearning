@@ -192,10 +192,13 @@ videos without granting the package access to Moodle.
   fallback.
 
 Both halves in `js/exe_external_media/` come from
-[eXeLearning f2cc20560](https://github.com/ateeducacion/exelearning/tree/f2cc2056055f855c91c9db584ccf16d7aa9b037a).
+[eXeLearning 718990b39](https://github.com/ateeducacion/exelearning/tree/718990b39f3bbc9dcaf7288af449287039b7e430).
 Run `bun install --frozen-lockfile` and `bun run bundle:external-media` there and
 compare `public/app/common/exe_external_media/dist/` with the plugin directory.
-In secure mode, the package cannot open windows directly. The viewer checks focus
+The activity page calls `exeExternalMediaHost.attach(frame, options)` once
+with the activity frame, panel, display policy and labels. Opening the editor
+calls `close()` on that handle, preserving the frame and its media channel.
+The package cannot open windows directly. The viewer checks focus
 and user activation before opening a web link in a new tab without an opener.
 The SCORM bridge uses its own channel.
 

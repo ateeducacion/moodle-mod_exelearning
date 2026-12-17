@@ -50,19 +50,17 @@
             };
             media = frame ? win.exeExternalMediaHost.attach(frame, options) : null;
         }
-        // The editor overlay closes what is playing before it opens, by this name
-        // (amd/src/editor_modal.js). The bundle has no call for that: detaching the
-        // host tears its player down, and a new host takes its place, because the
-        // editor can be closed without saving and that leaves this page as it was.
+        // Stop playback for the editor overlay (amd/src/editor_modal.js).
+        // Closing the editor without saving resumes the same package and port.
         win.exeMediaHost = {
             closeAll: function () {
-                if (media) { media.detach(); attach(); }
+                if (media) { media.close(); }
             }
         };
         // This runs before the package iframe exists in the page; the host needs the
         // element itself.
         if (win.document.readyState === 'loading') {
-            win.document.addEventListener('DOMContentLoaded', attach);
+            win.document.addEventListener('DOMContentLoaded', attach, { once: true });
         } else {
             attach();
         }
