@@ -180,23 +180,19 @@ editor remains):
 
 ### External embeds (YouTube/Vimeo/PDF) in Secure mode
 
-The opaque-origin sandbox also disables **embedded YouTube/Vimeo players and PDFs**: the
-sandbox propagates to every frame the package creates, a provider's player does not work
-without an origin, and browsers block their PDF viewer there. So that authors can still
-use external media **without a separate subdomain**, the package and the activity page
-cooperate:
+The package runs in an opaque sandbox. The activity page can play supported
+videos without granting the package access to Moodle.
 
-- The child script put in the package (`libs/exe-external-media-child.min.js`) puts a box
-  where each external `<iframe>` was, naming the site it comes from, with a **Play**
-  button. Nothing is requested from a provider while the page loads.
-- When the learner presses the button, the activity page shows the video **in a panel
-  beside the package** (above it on a narrow screen), in a sandboxed cross-origin frame
-  it builds itself from the provider and id. The interactive-video iDevice has its
-  YouTube video played the same way and keeps its questions in the package.
-- What may be shown is the *External embed policy* setting: by default only the built-in
-  providers (YouTube, Vimeo, Dailymotion, EducaMadrid). Anything else stays a link, and the
-  panel says so with a link that opens in an ordinary tab.
-- A PDF is always offered as a link to the file.
+- The child script shows the provider name and a **Play** button in the lesson.
+  The managed player contacts the provider only after a click.
+- The activity validates the provider and video ID, then plays the video in the
+  original spot. It stays there on scroll, resize and fullscreen. Some providers
+  require another click to begin playback.
+- The Interactive Video iDevice keeps a separate player panel so the learner can
+  answer its questions while watching. Playback and scoring use separate channels.
+- The *External embed policy* controls the allowed providers. The default allows
+  YouTube, Vimeo, Dailymotion and EducaMadrid. Other embeds and PDFs have a link
+  fallback.
 
 Both halves are the bundle eXeLearning core builds, vendored unmodified under
 `js/exe_external_media/`. This is independent of, and does not affect, the SCORM bridge.

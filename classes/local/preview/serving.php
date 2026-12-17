@@ -16,6 +16,11 @@
 
 namespace mod_exelearning\local\preview;
 
+use ExeLearningMoodle\ContentDelivery\AssetResponse;
+
+defined('MOODLE_INTERNAL') || die();
+require_once(__DIR__ . '/../../../lib/content-delivery/AssetResponse.php');
+
 /**
  * Response layer for the opaque editor preview.
  *
@@ -80,9 +85,6 @@ class serving {
         'pdf' => 'application/pdf',
         'zip' => 'application/zip',
     ];
-
-    /** Bytes of a file read and sent at a time. */
-    private const PIECE = 65536;
 
     /**
      * The sandbox-first preview CSP: a single line, directives joined by "; ", no
@@ -281,45 +283,7 @@ class serving {
      * @return array{start:int,end:int}|string|null
      */
     public static function parse_range(?string $value, int $totalsize) {
-        if ($value === null || $value === '') {
-            return null;
-        }
-        // Malformed grammar, a multi-range set (comma), or a non-"bytes" unit is
-        // ignored: RFC 7233 says an unparsable Range must be treated as absent
-        // (serve the full 200), never as unsatisfiable.
-        if (!preg_match('/^bytes=(\d*)-(\d*)$/', trim($value), $match)) {
-            return null;
-        }
-        $rawstart = $match[1];
-        $rawend = $match[2];
-        // A "bytes=-" header carries neither a position nor a suffix: malformed, ignore.
-        if ($rawstart === '' && $rawend === '') {
-            return null;
-        }
-        if ($rawstart === '') {
-            $suffix = (int) $rawend;
-            if ($suffix === 0 || $totalsize === 0) {
-                return 'unsatisfiable';
-            }
-            return ['start' => max(0, $totalsize - $suffix), 'end' => $totalsize - 1];
-        }
-        $start = (int) $rawstart;
-        if ($rawend === '') {
-            // Open-ended range: satisfiable iff the first-byte-pos is within the body.
-            return ($start >= $totalsize) ? 'unsatisfiable' : ['start' => $start, 'end' => $totalsize - 1];
-        }
-        $end = (int) $rawend;
-        // Structural validity is checked BEFORE satisfiability: an inverted spec
-        // (last-byte-pos < first-byte-pos, e.g. bytes=15-2) is an invalid
-        // byte-range-spec per RFC 9110, so the header is ignored (200 full) — even
-        // when the first-byte-pos is also beyond the body, which alone would 416.
-        if ($end < $start) {
-            return null;
-        }
-        if ($start >= $totalsize) {
-            return 'unsatisfiable';
-        }
-        return ['start' => $start, 'end' => min($end, $totalsize - 1)];
+        return AssetResponse::range($value, $totalsize);
     }
 
     /**
@@ -330,17 +294,7 @@ class serving {
      * @return bool
      */
     public static function if_none_match_matches(?string $headervalue, string $etag): bool {
-        if ($headervalue === null || $headervalue === '') {
-            return false;
-        }
-        foreach (explode(',', $headervalue) as $candidate) {
-            $cleaned = preg_replace('/^W\//i', '', trim($candidate));
-            $cleaned = trim($cleaned, '"');
-            if ($cleaned === '*' || $cleaned === $etag) {
-                return true;
-            }
-        }
-        return false;
+        return AssetResponse::matches($headervalue, $etag);
     }
 
     /**
@@ -460,7 +414,7 @@ class serving {
      *
      * @param string $contentdir Absolute snapshot content directory.
      * @param string $relpath The requested path (below the capability prefix).
-     * @param array $reqheaders Optional 'ifnonematch' and 'range' request-header values.
+     * @param array $reqheaders Optional ifnonematch, ifrange, range and head request values.
      * @return array{status:int,headers:array<string,string>,body:string} Plus 'file',
      *         'offset' and 'length' when the body is a window of a file to stream.
      */
@@ -490,25 +444,20 @@ class serving {
                 . '|' . (string) filemtime($file) . '|' . $total
         );
         $headers['Cache-Control'] = 'no-cache';
-        $headers['ETag'] = '"' . $etag . '"';
-        $headers['Accept-Ranges'] = 'bytes';
-        if (self::if_none_match_matches($reqheaders['ifnonematch'] ?? null, $etag)) {
-            return ['status' => 304, 'headers' => $headers, 'body' => ''];
+        $plan = AssetResponse::plan(
+            $total,
+            $etag,
+            $reqheaders['range'] ?? null,
+            $reqheaders['ifnonematch'] ?? null,
+            $reqheaders['ifrange'] ?? null,
+            $reqheaders['head'] ?? false
+        );
+        $plan['headers'] += $headers;
+        $plan['body'] = '';
+        if ($plan['length'] > 0) {
+            $plan['file'] = $file;
         }
-
-        $range = self::parse_range($reqheaders['range'] ?? null, $total);
-        if ($range === 'unsatisfiable') {
-            $headers['Content-Range'] = 'bytes */' . $total;
-            return ['status' => 416, 'headers' => $headers, 'body' => ''];
-        }
-        if (is_array($range)) {
-            $length = $range['end'] - $range['start'] + 1;
-            $headers['Content-Range'] = 'bytes ' . $range['start'] . '-' . $range['end'] . '/' . $total;
-            $headers['Content-Length'] = (string) $length;
-            return ['status' => 206, 'headers' => $headers, 'body' => '', 'file' => $file,
-                'offset' => $range['start'], 'length' => $length];
-        }
-        return ['status' => 200, 'headers' => $headers, 'body' => '', 'file' => $file, 'offset' => 0, 'length' => $total];
+        return $plan;
     }
 
     /**
@@ -522,23 +471,7 @@ class serving {
             echo $response['body'];
             return;
         }
-        $handle = fopen($response['file'], 'rb');
-        if ($handle === false) {
-            return;
-        }
-        try {
-            $left = fseek($handle, $response['offset']) === 0 ? (int) $response['length'] : 0;
-            while ($left > 0 && !feof($handle)) {
-                $piece = fread($handle, min(self::PIECE, $left));
-                if ($piece === false || $piece === '') {
-                    break;
-                }
-                echo $piece;
-                $left -= strlen($piece);
-            }
-        } finally {
-            fclose($handle);
-        }
+        AssetResponse::stream($response['file'], $response);
     }
 
     /**

@@ -113,6 +113,8 @@ if ($contentdir === null) {
 
 $response = serving::serve($contentdir, $relpath, [
     'ifnonematch' => $_SERVER['HTTP_IF_NONE_MATCH'] ?? null,
+    'head' => ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'HEAD',
+    'ifrange' => $_SERVER['HTTP_IF_RANGE'] ?? null,
     'range' => $_SERVER['HTTP_RANGE'] ?? null,
 ]);
 exelearning_preview_send($response);

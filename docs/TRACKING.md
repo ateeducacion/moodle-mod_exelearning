@@ -457,6 +457,10 @@ exelearning/exelearning#2489 it hangs at "Processing... 100%".
 
 ## Interactive video in the opaque frame
 
+Ordinary videos play in their original slots. The trusted host clips the player to the
+package iframe. A slot in a media message can only move the current player inside
+that clip. The existing private port carries these updates separately from grades.
+
 A provider's player cannot run in a document without an origin. The Interactive Video
 iDevice is not changed for that. In the opaque frame the external-media child
 (`libs/exe-external-media-child.min.js`) stands in for the YouTube IFrame API the iDevice

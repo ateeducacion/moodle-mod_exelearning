@@ -8,6 +8,13 @@
      declaration into the ZIP's copy of this file automatically. -->
 <libraries>
   <library>
+    <location>lib/content-delivery</location>
+    <name>eXeLearning Content Delivery</name>
+    <description>PHP runtime bundled with the ExeLearningMoodle namespace using tools/embed.php.</description>
+    <version>pilot</version>
+    <license>GPL-3.0-or-later</license>
+  </library>
+  <library>
     <location>assets/scorm/SCORM_API_wrapper.js</location>
     <name>pipwerks SCORM API Wrapper</name>
     <description>Unmodified upstream pipwerks SCORM wrapper used to bridge gradable iDevices with the LMS SCORM runtime (pipwerks/scorm-api-wrapper@82e455b, byte-identical).</description>
@@ -33,7 +40,7 @@
     <location>js/exe_external_media</location>
     <name>eXeLearning external media (built bundle)</name>
     <description>Host and child bundles of the eXeLearning external-media library, built by https://github.com/exelearning/exelearning (the digests of both files and the hash of the build are in exe-external-media.manifest.json; CI checks them against the build hash pinned in .github/workflows/ci.yml). view.php inlines the host bundle in the activity page and package_manager installs the child bundle in every package as libs/exe-external-media-child.min.js.</description>
-    <version>1.0.0</version>
+    <version>1.2.0-pilot.1</version>
     <license>GPLv3+</license>
     <licenseversion>3.0+</licenseversion>
   </library>

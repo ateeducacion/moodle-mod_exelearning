@@ -65,6 +65,17 @@ export function verifyVendoredArtifacts(dir, options = {}) {
         return [`manifest has no file list: ${manifestPath}`];
     }
 
+    if (manifest.protocolVersion !== 1) {
+        return ['unsupported media protocol version'];
+    }
+    const files = manifest.files;
+    if (
+        Object.keys(files).length !== 2 ||
+        files.host?.path !== 'exe-external-media-host.min.js' ||
+        files.child?.path !== 'exe-external-media-child.min.js'
+    ) {
+        return ['manifest must contain exactly the host and child at their published paths'];
+    }
     const problems = [];
 
     for (const [key, record] of Object.entries(manifest.files)) {
@@ -116,6 +127,10 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop()
     const args = process.argv.slice(2);
     const hashIndex = args.indexOf('--build-hash');
     const expectBuildHash = hashIndex !== -1 ? args[hashIndex + 1] : undefined;
+    if (hashIndex !== -1 && !expectBuildHash) {
+        console.error('--build-hash requires the digest of the expected release');
+        process.exit(1);
+    }
     const dir = args.find(a => !a.startsWith('--') && a !== expectBuildHash) ?? process.cwd();
 
     const problems = verifyVendoredArtifacts(dir, { expectBuildHash });

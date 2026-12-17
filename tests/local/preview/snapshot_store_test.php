@@ -389,6 +389,43 @@ final class snapshot_store_test extends advanced_testcase {
     }
 
     /**
+     * A player must not splice bytes from a replacement video into the previous revision.
+     */
+    public function test_if_range_requires_the_current_strong_entity_tag(): void {
+        $id = snapshot_store::replace($this->userid, $this->cmid, $this->zip([
+            'index.html' => 'ok',
+            'clip.mp4' => 'abcdefghij',
+        ]))['previewid'];
+        $dir = snapshot_store::get_content_dir($id);
+        $tag = serving::serve($dir, 'clip.mp4', [])['headers']['ETag'];
+        $headers = ['range' => 'bytes=2-5', 'ifrange' => $tag];
+        $this->assertSame('cdef', $this->sent(serving::serve($dir, 'clip.mp4', $headers)));
+
+        snapshot_store::replace($this->userid, $this->cmid, $this->zip([
+            'index.html' => 'ok',
+            'clip.mp4' => '0123456789',
+        ]), $id);
+        $new = serving::serve($dir, 'clip.mp4', $headers);
+        $this->assertSame(200, $new['status']);
+        $this->assertSame('0123456789', $this->sent($new));
+        $this->assertArrayNotHasKey('Content-Range', $new['headers']);
+        $head = serving::serve($dir, 'clip.mp4', ['head' => true, 'range' => 'bytes=1-2']);
+        $this->assertSame('10', $head['headers']['Content-Length']);
+        $this->assertSame('', $this->sent($head));
+    }
+
+    /**
+     * A rejected update must leave the published snapshot intact.
+     */
+    public function test_conflicting_names_preserve_the_snapshot(): void {
+        $id = snapshot_store::replace($this->userid, $this->cmid, $this->zip(['index.html' => 'ok']))['previewid'];
+        $bad = $this->zip(['index.html' => 'updated', 'INDEX.html' => 'alias']);
+        $result = snapshot_store::replace($this->userid, $this->cmid, $bad, $id);
+        $this->assertSame('invalidpreviewpath', $result['error']);
+        $this->assertSame('ok', file_get_contents(snapshot_store::get_content_dir($id) . '/index.html'));
+    }
+
+    /**
      * A file is sent from disk a piece at a time. A video in a project is far larger
      * than the memory of a request, and a player asks for it whole (`bytes=0-`): the
      * answer must not be built as one string.

@@ -1,16 +1,17 @@
 # Opaque editor preview — Moodle adapter
 
-The embedded editor renders its preview **filtered** by default: sanitised, with
-no author JavaScript running. When the author opts in to running their own code,
-the editor needs somewhere to put the real project bytes that is **not** the
-Moodle page — a browser-enforced **opaque origin** the content cannot reach out
-of.
+The published activity always uses an opaque frame in Secure mode. The embedded
+editor's preview transport depends on the editor build.
 
-This plugin is that somewhere. The editor POSTs the whole project as one ZIP and
-gets back an unguessable capability id; the plugin serves that tree from an
-authless URL under a sandbox CSP. There is no `srcdoc` or Service-Worker fallback
-in the embed: when this route is unavailable the editor **fails closed** with a
-clear error rather than silently downgrading the isolation boundary.
+- The hosted preview starts with filtered content and a bundled style. Opting
+  into custom scripts or a custom theme sends a complete ZIP to Moodle. The
+  response gives the editor a private link to the sandboxed document. A failed
+  upload leaves the filtered preview available.
+- The experimental browser-only preview runs the complete package in an opaque
+  frame and reuses local file handles. It does not need these endpoints. The
+  shield indicates author scripts independently of the theme.
+
+This document describes the hosted transport.
 
 ## The two endpoints
 
@@ -28,13 +29,13 @@ enough to write.
 
 Serving deliberately has **no** authentication: `NO_MOODLE_COOKIES` is set, so an
 auth cookie cannot influence the response. The unguessable id plus the idle TTL
-is the whole credential. That is what makes the origin opaque — an iframe pointed
-at this URL carries no Moodle session, so author code inside it has nothing to
-steal.
+is the whole credential. The iframe sandbox and response CSP omit
+`allow-same-origin`, giving the document an opaque origin. An opaque document
+can still initiate network requests, subject to the resource directives below.
 
 ## Why one whole snapshot
 
-The editor sends the project whole on every refresh, and the same capability is
+The editor sends the project whole on each content refresh, and the same capability is
 replaced in place. Uploading only what changed (assets once, then document
 revisions) would save bytes on a large project at the price of a protocol to keep
 in step with the editor and a store with state to reconcile. A preview is
@@ -55,11 +56,12 @@ the new one, never a half-written one.
 
 ## What an archive must survive before extraction
 
-`zip_inspector` vets every entry *before* a byte is written, because `extractTo()`
-is all or nothing and a limit noticed halfway would leave a partial tree:
+The preview adapter delegates to the bundled Content Delivery library.
+It checks names and declared sizes before extraction, then verifies each stream
+inside the private staging directory. A failed replacement leaves the old snapshot available.
 
-- entry count and total **declared uncompressed** size — a zip bomb inflates past
-  the second, not the first;
+- entry count, uncompressed size, actual bytes per file and CRC;
+- canonical, distinct names, including ASCII case aliases;
 - `serving::normalize_content_path()`, the same rule the serving side applies, so
   an entry that could not be requested back can never be stored. The rule takes a
   name as it is, never as a piece of a URL: `Tema #1.pdf` and `100% natural.jpg`
@@ -85,7 +87,7 @@ Content-Type: <the file's real MIME type>
 
 `Cache-Control` is tiered: a scriptable document is `no-store` (it is rewritten on
 every refresh), everything else is `no-cache` with an `ETag` and Range support —
-which is what makes a video inside the snapshot seekable. Those files are sent from
+a stale or weak `If-Range` validator requests the whole current video. Those files are sent from
 disk a piece at a time (`serving::send_body()`), never held in memory: a player
 asks for a video whole (`bytes=0-`).
 
@@ -121,9 +123,10 @@ differences are deliberate and asserted there: this sandbox leaves out
 policy with a PDF.
 
 `frame-src` is the preview alone. No provider's player works in a document without an
-origin, so the editor shows external media in a panel beside the preview; an open
-`frame-src` would only let the browser request the provider's frame before the
-editor's box takes its place.
+origin, so the trusted editor owns the player. Editors supporting inline playback
+can align it with the original video slot. Driven videos keep a panel for questions.
+Opening `frame-src` would allow the browser to request the provider's frame before
+the editor's box takes its place.
 Two additions keep the previewed package's downloads working: `allow-downloads`
 (the bundled editor's preview iframe attribute already grants it, and a framed
 document's effective sandbox is the intersection of attribute and CSP, so without
@@ -162,7 +165,9 @@ editor, enable the preview and check in the browser's network panel that:
    `allow-same-origin`, and scriptable responses carry the sandbox CSP;
 3. editing a page posts the project again, now with `previewId`: the snapshot is
    replaced in place and the capability URL stays the same;
-4. closing the editor (`DELETE …&previewId=…`) removes the snapshot, and so does
+4. with a build that supports snapshot reuse, pinning and unpinning the preview
+   leaves the URL unchanged and sends no new POST;
+5. closing the editor (`DELETE …&previewId=…`) removes the snapshot, and so does
    the sweep once it has gone 30 minutes without a request.
 
 An editor build without the opaque preview ignores the `previewSnapshot` block and

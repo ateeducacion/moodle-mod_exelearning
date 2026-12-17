@@ -16,8 +16,6 @@
 
 namespace mod_exelearning\local\preview;
 
-use ZipArchive;
-
 /**
  * File-backed store for opaque editor-preview snapshots.
  *
@@ -195,7 +193,7 @@ final class snapshot_store {
         if (!make_writable_directory($staging . '/content', false)) {
             return ['error' => 'previewstorage'];
         }
-        $extracted = self::extract($zippath, $staging . '/content');
+        $extracted = zip_inspector::extract($zippath, $staging . '/content', self::limits());
         if ($extracted !== true) {
             remove_dir($staging);
             return ['error' => $extracted];
@@ -234,31 +232,6 @@ final class snapshot_store {
         if (is_dir($backup)) {
             remove_dir($backup);
         }
-        return true;
-    }
-
-    /**
-     * Validate and extract a ZIP into a directory.
-     *
-     * @param string $zippath Uploaded ZIP pathname.
-     * @param string $target  Destination directory.
-     * @return bool|string True, or an error code.
-     */
-    private static function extract(string $zippath, string $target) {
-        $zip = new ZipArchive();
-        if ($zip->open($zippath) !== true) {
-            return 'invalidpreviewzip';
-        }
-        $inspected = zip_inspector::inspect($zip, self::limits());
-        if ($inspected !== true) {
-            $zip->close();
-            return $inspected;
-        }
-        if (!$zip->extractTo($target)) {
-            $zip->close();
-            return 'previewstorage';
-        }
-        $zip->close();
         return true;
     }
 

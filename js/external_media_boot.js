@@ -40,11 +40,11 @@
         var media = null;
         function attach() {
             var frame = win.document.getElementById('exelearningobject');
-            // What the package asks this page to show goes in the panel view.php
-            // renders beside the frame, not over it: nothing has to follow the
-            // package's layout, and a question in the package is never covered.
+            // Ordinary videos stay in their slot. Driven videos keep the separate
+            // panel so questions in the package remain visible.
             var options = {
                 panel: win.document.getElementById('exelearning-media'),
+                inline: true,
                 strings: config.strings,
                 policy: policy
             };

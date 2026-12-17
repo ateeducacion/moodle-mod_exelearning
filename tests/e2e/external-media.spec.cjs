@@ -38,7 +38,18 @@ async function providers(page) {
 
 const content = (page) => page.frameLocator('#exelearningobject');
 const box = (page, index) => content(page).locator('[data-exe-embed-facade]').nth(index);
-const player = (page) => page.locator('#exelearning-media iframe');
+const player = (page) => page.locator('.exe-media-panel iframe');
+
+test('author scripts and theme styles run only in the opaque package document', async ({ page }) => {
+    await providers(page);
+    await page.goto(ACTIVITY);
+    const root = content(page).locator('html');
+    await expect(root).toHaveAttribute('data-package-origin', 'null');
+    const accent = (el) => getComputedStyle(el).getPropertyValue('--package-accent').trim();
+    expect(await root.evaluate(accent)).toBe('teal');
+    expect(await page.locator('html').evaluate(accent)).toBe('');
+    await expect(page.locator('html')).not.toHaveAttribute('data-package-origin');
+});
 
 test('the package asks no provider for anything until the learner does', async ({ page }) => {
     const asked = await providers(page);
@@ -59,10 +70,11 @@ test('the package asks no provider for anything until the learner does', async (
     expect(asked).toEqual([]);
 });
 
-test('the site\'s default shows its listed providers beside the package, sandboxed', async ({ page }) => {
+test('the site\'s default plays listed providers in their original slots, sandboxed', async ({ page }) => {
     const asked = await providers(page);
     await page.goto(ACTIVITY);
 
+    const before = await page.locator('#exelearningobject').boundingBox();
     await box(page, 0).locator('button').click();
 
     // The address is this page's own doing: the privacy host, the id, and the author's start time.
@@ -71,11 +83,23 @@ test('the site\'s default shows its listed providers beside the package, sandbox
     const sandbox = await player(page).getAttribute('sandbox');
     expect(sandbox).toContain('allow-same-origin');
     expect(sandbox).not.toMatch(/allow-top-navigation|allow-modals/);
-    await expect(page.locator('#exelearning-media')).toHaveAttribute('data-exe-media-open', 'true');
-    await expect(page.locator('#exelearning-media')).toBeVisible();
-    // The strings view.php passes are used, and the link out is on this page.
-    await expect(page.locator('.exe-media-panel__close')).toHaveText('Cerrar');
-    await expect(page.locator('.exe-media-panel__link')).toHaveAttribute('href', WATCH);
+    const slot = page.locator('.exe-media-inline');
+    await expect(slot).toHaveAttribute('data-exe-media-open', 'true');
+    await expect(slot).toBeVisible();
+    await expect(page.locator('#exelearning-media')).toBeHidden();
+    expect(await page.locator('#exelearningobject').boundingBox()).toEqual(before);
+    const anchor = await box(page, 0).boundingBox();
+    const rect = await player(page).boundingBox();
+    for (const key of ['x', 'y', 'width', 'height']) {
+        expect(Math.abs(rect[key] - anchor[key])).toBeLessThan(1.5);
+    }
+    await expect(slot.locator('.exe-media-panel__bar')).toHaveCount(0);
+    // Only a player error needs the host's localized fallback.
+    await player(page).contentFrame().locator('body').evaluate(() => {
+        window.parent.postMessage(JSON.stringify({event: 'onError', info: 150}), '*');
+    });
+    await expect(slot.locator('.exe-media-panel__close')).toHaveText('Cerrar');
+    await expect(slot.locator('.exe-media-panel__link')).toHaveAttribute('href', WATCH);
     // No provider script ever runs on the activity page.
     expect(await page.evaluate(() => typeof window.YT + typeof window.Vimeo)).toBe('undefinedundefined');
     expect(asked.every((url) => url.startsWith('https://www.youtube-nocookie.com/embed/'))).toBe(true);
@@ -86,7 +110,8 @@ test('the site\'s default shows its listed providers beside the package, sandbox
     await expect(player(page)).toHaveCount(1);
 
     // Closing it returns the learner to the package.
-    await page.locator('.exe-media-panel__close').click();
+    await expect(slot.locator('.exe-media-panel__bar')).toHaveCount(0);
+    await slot.locator('.exe-media-panel').press('Escape');
     await expect(player(page)).toHaveCount(0);
     await expect(page.locator('#exelearning-media')).toBeHidden();
     await expect.poll(() => page.evaluate(() => document.activeElement.id)).toBe('exelearningobject');
@@ -128,6 +153,9 @@ test('an activity in the package can ask for a video and is told when it is clos
 
     await expect(player(page)).toHaveAttribute('src', /^https:\/\/www\.youtube-nocookie\.com\/embed\/aqz-KE-bpKQ\?.*enablejsapi=1/);
     await expect(content(page).locator('#heard')).toHaveText('asked ');
+    await expect(page.locator('#exelearning-media')).toHaveAttribute('data-exe-media-open', 'true');
+    await expect(page.locator('#exelearning-media')).toBeVisible();
+    await expect(page.locator('.exe-media-inline')).toHaveCount(0);
     await page.locator('.exe-media-panel__close').click();
     await expect(content(page).locator('#heard')).toHaveText('asked closed ');
 });

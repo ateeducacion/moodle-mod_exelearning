@@ -56,15 +56,14 @@ describe('external media on the activity page (the vendored bundle)', () => {
         expect(attach.mock.calls[2][1].policy.strict).toBe(true);
     });
 
-    // What the package cannot show itself is shown by this page, in a panel of its
-    // own beside the package frame (view.php renders the mount).
-    it('gives the host the panel beside the frame, and the words to label it with', () => {
+    it('enables inline video and keeps the separate panel and labels for activities', () => {
         document.body.innerHTML = '<iframe id="exelearningobject"></iframe><div id="exelearning-media"></div>';
         const strings = { 'Video player': 'Reproductor de vídeo' };
 
         window.exeLearningExternalMedia.init({ mode: 'open', strings });
 
         expect(attach.mock.calls[0][1].panel).toBe(document.getElementById('exelearning-media'));
+        expect(attach.mock.calls[0][1].inline).toBe(true);
         expect(attach.mock.calls[0][1].strings).toBe(strings);
     });
 
