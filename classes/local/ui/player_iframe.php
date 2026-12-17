@@ -40,7 +40,7 @@ namespace mod_exelearning\local\ui;
  * service worker cannot serve an opaque subframe (the php-wasm Moodle Playground).
  *
  * Kept here so the policy is unit-testable without rendering view.php. The decision and
- * what it weighs are in research/decisiones/adr/DEC-9999-01.
+ * what it weighs are in research/decisiones/adr/DEC-1-01.
  */
 final class player_iframe {
     /** @var string Secure mode: opaque-origin iframe + postMessage SCORM bridge (the production mode). */

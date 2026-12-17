@@ -1,11 +1,16 @@
 ---
-# Identificador provisional (9999): al abrir el pull request, renombrar con su número
-# aquí, en `tracking_issue` y en el nombre del fichero (research/decisiones/README.md).
-id: DEC-9999-01
+id: DEC-1-01
 title: "Visor de origen opaco: concesión de contenido por sesión, puente SCORM y medios externos en la página de la actividad"
 status: Proposed
 date: 2026-12-14
-tracking_issue: 9999
+tracking_issue: 1
+titulo: "Visor de origen opaco: concesión de contenido por sesión, puente SCORM y medios externos en la página de la actividad"
+estado: Propuesta
+fecha: 2026-12-14
+agentes: [erseco]
+herramienta_ia:
+  interfaz: codex
+  modelo: gpt-6
 deciders:
   - erseco
 sources:
@@ -19,7 +24,7 @@ ai_assistance:
   model: claude-fable-5-2
 ---
 
-# DEC-9999-01: Visor de origen opaco: concesión de contenido por sesión, puente SCORM y medios externos en la página de la actividad
+# DEC-1-01: Visor de origen opaco: concesión de contenido por sesión, puente SCORM y medios externos en la página de la actividad
 
 ## Contexto
 
@@ -229,3 +234,20 @@ actividad muestra el vídeo en un panel junto al paquete.
 - Renombrar este registro con el número del pull request y añadir `tracking_issue`.
 - El perfil `compatible` de la CSP y el modo `open` de los medios externos son opciones
   del administrador que debilitan los valores por defecto; no se amplían.
+
+## Actualización del borrador del 17 de diciembre de 2026
+
+El [PR 1 de ATE](https://github.com/ateeducacion/moodle-mod_exelearning/pull/1) da al
+registro su identificador definitivo. La implementación actual incorpora dos ajustes
+a la propuesta inicial.
+
+- En producción, [el visor](../../../classes/local/ui/player_iframe.php) solo concede
+  `allow-scripts allow-forms allow-downloads`. El paquete no puede abrir ventanas por
+  su cuenta. El visor valida el canal del marco, el foco, la activación del usuario y
+  el destino HTTP o HTTPS antes de abrir un enlace sin referencia a la ventana original.
+- La página de la actividad coloca el reproductor en el hueco del vídeo mientras la
+  persona se desplaza. Los vídeos interactivos que requieren espacio para las preguntas
+  conservan su panel.
+
+El [contrato de entrega](../../../docs/preview-serving-contract.md) indica la procedencia
+del reproductor y los componentes comunes de PHP.

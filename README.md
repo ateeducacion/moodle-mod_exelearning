@@ -175,7 +175,7 @@ editor remains):
   this repository defines because the Playground's service worker (PHP-WASM) cannot
   serve an opaque iframe, shows the package same-origin. Never define it on a real
   site. See
-  [DEC-9999-01](./research/decisiones/adr/DEC-9999-01-visor-de-origen-opaco-con-concesion-de-contenido-por-sesion.md) and
+  [DEC-1-01](./research/decisiones/adr/DEC-1-01-visor-de-origen-opaco-con-concesion-de-contenido-por-sesion.md) and
   the limits listed in [docs/TRACKING.md](./docs/TRACKING.md#residual-risk).
 
 ### External embeds (YouTube/Vimeo/PDF) in Secure mode
@@ -272,7 +272,7 @@ recalculated). Completion can require a passing grade (SCORM-style, see
 [DEC-0-10](./research/decisiones/adr/DEC-0-10-finalizacion-estilo-scorm.md)).
 
 Grading runtime uses a SCORM 1.2 bridge
-([DEC-9999-01](./research/decisiones/adr/DEC-9999-01-visor-de-origen-opaco-con-concesion-de-contenido-por-sesion.md)).
+([DEC-1-01](./research/decisiones/adr/DEC-1-01-visor-de-origen-opaco-con-concesion-de-contenido-por-sesion.md)).
 The package runs in an opaque-origin sandboxed iframe served by `content.php` with a
 grant of its own (so its assets load without the session cookie): a `window.API` lives _inside_ the
 iframe and posts buffered scores to the Moodle page over a validated `postMessage`

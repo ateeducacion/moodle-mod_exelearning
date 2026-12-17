@@ -21,7 +21,7 @@ supported version to follow an external example.
 - SCORM 1.2 is the only browser tracking channel (DEC-122-01). Do not restore xAPI,
   LRS, cmi5 or eXeLearning Online without an explicit scope change.
 - Preserve the native sidebar, preview/grading separation and activity permissions.
-  The package viewer is a sandboxed opaque-origin iframe (DEC-9999-01) that
+  The package viewer is a sandboxed opaque-origin iframe (DEC-1-01) that
   reaches Moodle only through its `postMessage` bridges; consult
   [TRACKING](docs/TRACKING.md) before changing iframe permissions, a bridge or how
   package files are served.
