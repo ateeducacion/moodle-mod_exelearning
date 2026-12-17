@@ -857,6 +857,38 @@ describe('relay createRelay (message handling)', () => {
             expect(fetchCalls).toHaveLength(1);
         });
 
+        it('sends the latest oversized answer promptly, coalescing a burst and a subsequent commit', async () => {
+            const { track, timers, fetchCalls, settle } = setup();
+            const cmi = { 'cmi.suspend_data': 'á'.repeat(35 * 1024) };
+            track('', { action: 'hold', cmi });
+            track('70', { action: 'hold' });
+            expect(timers).toHaveLength(0);
+            const first = { ...cmi, 'cmi.core.score.raw': '0' };
+            const last = { ...cmi, 'cmi.core.score.raw': '95' };
+            track('0', { action: 'hold', cmi: first });
+            track('95', { action: 'hold', cmi: last });
+            expect(timers).toHaveLength(1);
+            expect(timers[0].ms).toBe(0);
+            timers[0].fn();
+            expect(fetchCalls).toHaveLength(1);
+            expect(JSON.parse(fetchCalls[0].opts.body).cmi).toEqual(last);
+            track('95', { cmi: last, flush: true });
+            await settle();
+            track('95', { cmi: last, flush: true });
+            expect(fetchCalls).toHaveLength(1);
+        });
+
+        it('uses the ordinary commit if it arrives before the oversized buffer timer', async () => {
+            const { track, timers, fetchCalls, settle } = setup();
+            const cmi = { 'cmi.suspend_data': 'x'.repeat(75 * 1024), 'cmi.score.raw': '70' };
+            track('70', { action: 'hold', cmi });
+            const timer = timers[0];
+            track('70', { cmi, flush: true });
+            await settle();
+            timer.fn();
+            expect(fetchCalls).toHaveLength(1);
+        });
+
         it('starts a large save when hidden before autocommit, and waits for confirmation', async () => {
             const { r, cw, doc, track, listeners, settle, fetchCalls, beaconCalls, xhrCalls } = setup();
             const raw = 'á'.repeat(35 * 1024);

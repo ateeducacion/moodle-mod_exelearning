@@ -153,6 +153,7 @@
         var settled = null;
         // The most recent write, normally followed by a commit within 500 ms.
         var held = null;
+        var largeTimer = null;
         // Whether a save is waiting for its answer.
         var saving = false;
         // When Moodle last heard from this page. It has just served it.
@@ -496,6 +497,17 @@
                 if (!body) { return; }
                 if (telling === 'saved' && body !== settled) { tell(''); }
                 held = body;
+                // Large buffers cannot rely on a beacon. Give a burst of writes
+                // one turn to settle, then start a normal save while still active.
+                // A UTF-16 code unit needs at most three bytes when encoded as UTF-8.
+                var raw = data.cmi['cmi.core.score.raw'] ?? data.cmi['cmi.score.raw'];
+                if (raw != null && raw !== '' && !largeTimer && !saving && body !== settled && body !== pending
+                        && body.length > BEACON_LIMIT / 3 && new Blob([body]).size > BEACON_LIMIT) {
+                    largeTimer = win.setTimeout(function () {
+                        largeTimer = null;
+                        if (held) { save(); }
+                    }, 0);
+                }
                 return;
             }
             if (!acceptTrack(data, nonce)) { return; }
