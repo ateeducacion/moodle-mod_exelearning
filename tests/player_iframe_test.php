@@ -20,7 +20,7 @@ use advanced_testcase;
 use mod_exelearning\local\ui\player_iframe;
 
 /**
- * Tests for the package iframe security mode, sandbox policy and response headers.
+ * Tests for the package sandbox policy and response headers.
  *
  * @package    mod_exelearning
  * @category   test
@@ -30,42 +30,27 @@ use mod_exelearning\local\ui\player_iframe;
  */
 final class player_iframe_test extends advanced_testcase {
     /**
-     * The default (no config set) must be the secure, isolated mode.
+     * A stale development flag must not relax the iframe or direct document responses.
      */
-    public function test_default_mode_is_secure(): void {
+    public function test_old_playground_flag_cannot_disable_isolation(): void {
         $this->resetAfterTest();
-        $this->assertSame(player_iframe::MODE_SECURE, player_iframe::resolve_mode());
-        $this->assertTrue(player_iframe::is_secure());
-    }
-
-    /**
-     * The dev-only escape hatch defaults off: with no constant or env var set, the mode is secure.
-     */
-    public function test_unsafe_legacy_defaults_off(): void {
-        $this->assertFalse(player_iframe::is_unsafe_legacy());
-        $this->assertSame(player_iframe::MODE_SECURE, player_iframe::resolve_mode());
-    }
-
-    /**
-     * The dev-only EXELEARNING_UNSAFE_LEGACY_IFRAME escape hatch (here through its env var) switches
-     * to the same-origin legacy iframe and drops the CSP sandbox directive, so a service worker that
-     * only serves same-origin documents (the php-wasm Playground) can load the package CSS/JS. This
-     * path is never reachable from a Moodle setting.
-     */
-    public function test_unsafe_legacy_env_enables_same_origin(): void {
-        putenv('EXELEARNING_UNSAFE_LEGACY_IFRAME=1');
+        $name = 'EXELEARNING_UNSAFE_LEGACY_IFRAME';
+        $original = getenv($name);
+        putenv($name . '=1');
         try {
-            $this->assertTrue(player_iframe::is_unsafe_legacy());
-            $this->assertSame(player_iframe::MODE_LEGACY, player_iframe::resolve_mode());
-            $this->assertFalse(player_iframe::is_secure());
-            $this->assertStringContainsString('allow-same-origin', player_iframe::sandbox_tokens());
-            $this->assertStringContainsString('allow-downloads', player_iframe::sandbox_tokens());
-            $csp = player_iframe::content_security_policy('https://moodle.example.net');
-            $this->assertStringNotContainsString('sandbox', $csp);
-            // Same-origin and served through pluginfile.php: the site is its source.
-            $this->assertStringContainsString("default-src 'self' https://moodle.example.net;", $csp);
+            $tokens = 'allow-scripts allow-forms allow-downloads';
+            $this->assertSame($tokens, player_iframe::sandbox_tokens());
+            foreach ([player_iframe::CSP_STRICT, player_iframe::CSP_COMPATIBLE] as $profile) {
+                set_config('cspprofile', $profile, 'mod_exelearning');
+                foreach (['index.html', 'image.svg', 'file.xml'] as $file) {
+                    $headers = player_iframe::content_headers($file, 'https://moodle.example.net');
+                    $csp = $headers['Content-Security-Policy'];
+                    $this->assertStringContainsString('default-src https://moodle.example.net/mod/exelearning/content.php/', $csp);
+                    $this->assertStringEndsWith('; sandbox ' . $tokens, $csp);
+                }
+            }
         } finally {
-            putenv('EXELEARNING_UNSAFE_LEGACY_IFRAME');
+            putenv($original === false ? $name : $name . '=' . $original);
         }
     }
 

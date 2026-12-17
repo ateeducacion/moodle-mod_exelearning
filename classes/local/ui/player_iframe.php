@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Package iframe security mode, sandbox policy and response headers.
+ * Package sandbox policy and response headers.
  *
  * @package    mod_exelearning
  * @copyright  2026 ATE (Área de Tecnología Educativa)
@@ -35,26 +35,10 @@ namespace mod_exelearning\local\ui;
  * js/scorm_bridge_relay.js in the page, which keeps the session key and makes the
  * track.php request), and an external video plays in the page, beside the frame.
  *
- * The same-origin "legacy" mode is not a setting. It survives only as a development
- * escape hatch (the EXELEARNING_UNSAFE_LEGACY_IFRAME constant) for environments whose
- * service worker cannot serve an opaque subframe (the php-wasm Moodle Playground).
- *
  * Kept here so the policy is unit-testable without rendering view.php. The decision and
  * what it weighs are in research/decisiones/adr/DEC-1-01.
  */
 final class player_iframe {
-    /** @var string Secure mode: opaque-origin iframe + postMessage SCORM bridge (the production mode). */
-    public const MODE_SECURE = 'secure';
-
-    /**
-     * Legacy mode: same-origin iframe. NOT a production mode — reachable only through the dev-only
-     * EXELEARNING_UNSAFE_LEGACY_IFRAME escape hatch, for environments whose service worker cannot
-     * serve an opaque subframe (the php-wasm Moodle Playground).
-     *
-     * @var string
-     */
-    public const MODE_LEGACY = 'legacy';
-
     /** @var string Open embeds: the page shows any cross-origin https page a package asks for. */
     public const EMBED_OPEN = 'open';
 
@@ -66,33 +50,6 @@ final class player_iframe {
 
     /** @var string Compatible CSP profile: allows https: img/media/script for external assets. */
     public const CSP_COMPATIBLE = 'compatible';
-
-    /**
-     * The package iframe mode. Secure (opaque origin) in production; the same-origin legacy mode is
-     * reachable only through the dev-only EXELEARNING_UNSAFE_LEGACY_IFRAME escape hatch, which
-     * defaults off and is never exposed as a Moodle setting.
-     *
-     * @return string self::MODE_SECURE, or self::MODE_LEGACY when the escape hatch is enabled.
-     */
-    public static function resolve_mode(): string {
-        return self::is_unsafe_legacy() ? self::MODE_LEGACY : self::MODE_SECURE;
-    }
-
-    /**
-     * Whether the dev-only same-origin escape hatch is enabled. Never a Moodle setting: it is the
-     * EXELEARNING_UNSAFE_LEGACY_IFRAME PHP constant (defined in config.php) or the env var of the
-     * same name, intended only for environments whose service worker cannot serve an opaque
-     * subframe (the php-wasm Moodle Playground). Defaults off.
-     *
-     * @return bool True when the constant or env var is set and truthy.
-     */
-    public static function is_unsafe_legacy(): bool {
-        if (defined('EXELEARNING_UNSAFE_LEGACY_IFRAME')) {
-            return (bool) constant('EXELEARNING_UNSAFE_LEGACY_IFRAME');
-        }
-        $env = getenv('EXELEARNING_UNSAFE_LEGACY_IFRAME');
-        return $env !== false && filter_var($env, FILTER_VALIDATE_BOOLEAN);
-    }
 
     /** Start of a frame name that carries state for the script in the frame (STATE in js/scorm_bridge_shim.js). */
     public const STATE_PREFIX = 'exelearning-scorm:';
@@ -120,21 +77,12 @@ final class player_iframe {
     }
 
     /**
-     * Whether the configured mode isolates the package (opaque origin + bridge).
-     *
-     * @return bool True in secure mode.
-     */
-    public static function is_secure(): bool {
-        return self::resolve_mode() === self::MODE_SECURE;
-    }
-
-    /**
      * Sandbox token list for the (always opaque) package iframe.
      *
      * Deliberately OMITS allow-same-origin (forcing an opaque origin so the package cannot
      * reach Moodle's DOM/cookies/session), allow-top-navigation (a package must never change
      * the parent URL), allow-modals (alert/confirm/prompt UX traps) and
-     * popup permissions. The viewer handles user-activated web links in secure mode.
+     * popup permissions. The viewer handles user-activated web links.
      * Activities such as quick questions still need scripts and forms.
      *
      * allow-downloads is kept too: without it the browser silently drops every download the
@@ -148,11 +96,6 @@ final class player_iframe {
      * @return string Space-separated sandbox token list.
      */
     public static function sandbox_tokens(): string {
-        if (!self::is_secure()) {
-            // Dev-only escape hatch: same-origin so a service worker that only serves same-origin
-            // documents (the php-wasm Playground) can load the package CSS/JS. Never used in production.
-            return 'allow-same-origin allow-scripts allow-popups allow-forms allow-downloads';
-        }
         return 'allow-scripts allow-forms allow-downloads';
     }
 
@@ -210,8 +153,8 @@ final class player_iframe {
      * cookies a browser would send with them. A policy cannot confine navigation, which is
      * a GET.
      * Strict (default): object-src/base-uri closed, frame-ancestors 'self', and NO bare
-     * https: in script/img/media-src, so nothing the package can read (the grant in its
-     * URL included) leaves through, say, new Image().src. Compatible opens img/media/script
+     * https: in script/img/media-src to limit outbound requests. The package can
+     * still disclose its own grant by navigating. Compatible opens img/media/script
      * to https: for content with external author images or a MathJax CDN, which is weaker.
      * frame-src is the package alone in BOTH profiles: an external frame cannot work inside
      * the sandbox anyway, the package shows a box with a button in its place, and the
@@ -228,11 +171,7 @@ final class player_iframe {
      * @return string The Content-Security-Policy header value.
      */
     public static function content_security_policy(string $wwwroot): string {
-        // Under the dev-only legacy hatch the package is same-origin and comes through
-        // pluginfile.php, so there the site itself is its source.
-        $own = self::is_secure()
-            ? rtrim($wwwroot, '/') . '/mod/exelearning/content.php/'
-            : "'self' " . preg_replace('~^(https?://[^/]+).*~i', '$1', $wwwroot);
+        $own = rtrim($wwwroot, '/') . '/mod/exelearning/content.php/';
         if (self::csp_profile() === self::CSP_COMPATIBLE) {
             $scriptsrc = "script-src $own 'unsafe-inline' 'unsafe-eval' https:; ";
             $imgsrc = "img-src $own data: blob: https:; ";
@@ -242,7 +181,7 @@ final class player_iframe {
             $imgsrc = "img-src $own data: blob:; ";
             $mediasrc = "media-src $own data: blob:; ";
         }
-        $policy = "default-src $own; "
+        return "default-src $own; "
             . $scriptsrc
             . "style-src $own 'unsafe-inline'; "
             . $imgsrc
@@ -252,14 +191,7 @@ final class player_iframe {
             . "worker-src $own blob:; "
             . "frame-src $own; "
             . "object-src 'none'; base-uri 'none'; form-action $own; "
-            . "frame-ancestors 'self'";
-        // The CSP-level `sandbox` keeps the document opaque even if its URL is opened outside the
-        // iframe. Omit it under the dev-only legacy escape hatch (the php-wasm Playground), which
-        // needs same-origin rendering; the iframe sandbox attribute is relaxed in lockstep.
-        if (self::is_secure()) {
-            $policy .= '; sandbox ' . self::sandbox_tokens();
-        }
-        return $policy;
+            . "frame-ancestors 'self'; sandbox " . self::sandbox_tokens();
     }
 
     /**

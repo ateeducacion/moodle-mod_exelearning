@@ -113,17 +113,14 @@ final class tracking_endpoint {
     }
 
     /**
-     * Builds the config handed to js/scorm_tracker.js createScormApi().
+     * Builds the config for the trusted relay in js/scorm_bridge_relay.js.
      *
      * @param int $cmid Course module id.
      * @param string $mode grading|preview (DEC-0-06).
      * @param string $session Attempt token, groups the writes of one attempt: a new one
      *        per page load, or the stored one when the visit continues an attempt.
-     * @param array $resume What the visit resumes (DEC-193-01): `cmi` and `itemscores`
-     *        (CMI values and results by objectid of the attempt it continues),
-     *        `contentbase` and `location` (URL the package is served from and the package
-     *        page the server remembers), `package` (the package served, named by its
-     *        content hash). Empty when it resumes nothing.
+     * @param array $resume Content base URL, remembered page and active package
+     *        hash (DEC-193-01). Empty when the visit resumes nothing.
      * @return array Config, JSON-encoded by the caller into the page.
      */
     public static function scorm_config(int $cmid, string $mode, string $session, array $resume = []): array {

@@ -5,7 +5,7 @@
 
 <a href="https://moodle-playground.com/?blueprint-url=https://raw.githubusercontent.com/exelearning/moodle-mod_exelearning/main/blueprint.json"><img src="https://raw.githubusercontent.com/ateeducacion/action-moodle-playground-pr-preview/refs/heads/main/assets/playground-preview-button.svg" alt="Preview in Moodle Playground" width="224"></a>
 
-> ℹ️ The eXeLearning editor is fetched from the shared release and unpacked into the plugin when the playground boots, so the first load may take a few extra seconds. ELPX upload, viewer and preview work normally.
+> ℹ️ Playground can demonstrate module setup and uploads. Editing requires a compatible static editor. If the demo cannot serve an opaque frame, the viewer shows a notice. Test playback and grading in an installed Moodle site.
 
 > **Activity-type Moodle module to create, edit and grade eXeLearning packages
 > (`.elpx`) directly in Moodle, preserving eXeLearning's native navigation and
@@ -170,11 +170,8 @@ editor remains):
   most two hours — never the `sesskey`, and not the viewer's site-wide file key. Where
   the frame cannot render (a guest or a visitor who is not logged in, who cannot redeem
   a grant; a host that cannot serve an opaque iframe), a notice is shown instead of
-  falling back to a same-origin frame. The one exception is for development: the PHP
-  constant `EXELEARNING_UNSAFE_LEGACY_IFRAME`, which the Moodle Playground blueprint of
-  this repository defines because the Playground's service worker (PHP-WASM) cannot
-  serve an opaque iframe, shows the package same-origin. Never define it on a real
-  site. See
+  falling back to a same-origin frame. This also applies to the Playground.
+  See
   [DEC-1-01](./research/decisiones/adr/DEC-1-01-visor-de-origen-opaco-con-concesion-de-contenido-por-sesion.md) and
   the limits listed in [docs/TRACKING.md](./docs/TRACKING.md#residual-risk).
 
