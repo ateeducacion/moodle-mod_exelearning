@@ -251,6 +251,7 @@ $string['idevicetype:quick-questions'] = 'Prova';
 $string['idevicetype:quick-questions-multiple-choice'] = 'Selecciona';
 $string['idevicetype:quick-questions-video'] = 'Prova de vídeo';
 $string['idevicetype:relate'] = 'Relaciona';
+$string['idevicetype:rubric'] = 'Rúbrica';
 $string['idevicetype:scrambled-list'] = 'Llista barrejada';
 $string['idevicetype:select-media-files'] = 'Selecciona fitxers multimèdia';
 $string['idevicetype:sort'] = 'Posa en ordre';

@@ -251,6 +251,7 @@ $string['idevicetype:quick-questions'] = 'Azterketa';
 $string['idevicetype:quick-questions-multiple-choice'] = 'Aukeratu';
 $string['idevicetype:quick-questions-video'] = 'Bideo-proba';
 $string['idevicetype:relate'] = 'Lotu';
+$string['idevicetype:rubric'] = 'Errubrika';
 $string['idevicetype:scrambled-list'] = 'Nahastutako zerrenda';
 $string['idevicetype:select-media-files'] = 'Multimedia-fitxategiak aukeratu';
 $string['idevicetype:sort'] = 'Ordenatu';

@@ -113,7 +113,7 @@ types can be configured to report a grade — it is no longer the detection gate
 |----------|--------|--------|-------|
 | 1 | `jsonProperties` JSON `isScorm` | `scan_isscorm_flag()` `package.php:338-343` | trueorfalse, form, map, … |
 | 2 | `htmlView` `isScorm` | `scan_isscorm_flag()` `package.php:338-343` | interactive-video, dragdrop, … (flag may be nested) |
-| 3 | Encrypted `*-DataGame` div | `scan_datagame_isscorm()` `package.php:383-396` → `decrypt_datagame()` `:410-436` | exe-game family; decrypted with JS `unescape()` then XOR key 146 (0x92), mirroring eXeLearning's `decrypt()` (DEC-13-10). Several DataGame divs: max wins. |
+| 3 | Encoded `*-DataGame` div | `scan_datagame_isscorm()` → `decrypt_datagame()` | Rubrics store escaped JSON. Games also apply XOR with key 146 before escaping (DEC-13-10). The highest flag across all matching divs wins. |
 | 4 | GeoGebra `auto-geogebra-scorm` class | `scan_geogebra_scorm_class()` `package.php:359-367` | GeoGebra serialises no `isScorm` JSON; the author opt-in is the CSS class (issue #29; DEC-29-01). Returns 2 when present. |
 
 The regex fallback applies the **same** rule via `idevice_reports_score()`
