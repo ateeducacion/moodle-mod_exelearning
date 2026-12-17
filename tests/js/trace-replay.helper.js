@@ -35,17 +35,14 @@ import path from 'node:path';
  *
  * The tracker is an IIFE that publishes itself on both module.exports and
  * window.exeScormTracker. We evaluate it with `window`/`document` shadowed by inert
- * stubs so loading it neither touches the ambient happy-dom globals nor wires a real
- * beforeunload listener; the exports come back through the injected module object.
+ * stubs. The exports come back through the injected module object.
  *
  * @param {string} trackerPath Absolute path to a scorm_tracker.js.
- * @returns {Object} { parseSuspend, resolveObjectMap, captureItemScores, buildPayload, createScormApi }
+ * @returns {Object} { parseSuspend, resolveObjectMap, captureItemScores, createScormApi }
  */
 export function loadTracker(trackerPath) {
     const src = fs.readFileSync(trackerPath, 'utf8');
     const sandboxModule = { exports: {} };
-    // No addEventListener on the stub window: the tracker's bindUnload branch is
-    // guarded by it, so the sandbox can never register a listener on the real window.
     const sandboxWindow = {};
     const sandboxDocument = { getElementById: () => null };
     // eslint-disable-next-line no-new-func
@@ -92,21 +89,18 @@ export function buildPageDocument(ideviceNodes) {
  *    LMSCommit/LMSFinish;
  *  - timers stubbed: the tracker's 500 ms autocommit debounce is fired after each
  *    call, standing in for the seconds-long gap between real learner interactions;
- *  - every POST captured through the xhrFactory stub (all responses 200).
+ *  - every complete handoff captured through the bridge transport.
  *
  * @param {Object} trace   Parsed <scenario>.trace.json (traceVersion 1).
  * @param {Object} options
  * @param {string} options.trackerPath Absolute path to the scorm_tracker.js under test.
- * @param {number} [options.status]    HTTP status the stubbed track.php returns (default 200).
  * @returns {{itemscores: Object, posts: Array, calls: Array}}
- *          itemscores = every POSTed itemscores map merged in order (the final
- *          accumulated state the gradebook would have seen); posts = each POST body
- *          in order; calls = the replayed SCORM calls with their return values.
+ *          The merged item scores, the bridge buffers in delivery order
+ *          and all replayed SCORM calls with their return values.
  */
 export function replayScormTrace(trace, options) {
     const opts = options || {};
     if (!opts.trackerPath) { throw new Error('replayScormTrace requires options.trackerPath'); }
-    const status = typeof opts.status === 'number' ? opts.status : 200;
     const { createScormApi } = loadTracker(opts.trackerPath);
 
     // One document per page index, built once from the trace's page table.
@@ -116,37 +110,18 @@ export function replayScormTrace(trace, options) {
     }
 
     const posts = [];
-    function xhrFactory() {
-        const xhr = {
-            status,
-            // The endpoint's answer to a recorded commit; the tracker reads it.
-            responseText: '{"ok":true}',
-            onload: null,
-            onerror: null,
-            open(method, url, async) { xhr._req = { method, url, async }; },
-            setRequestHeader() {},
-            abort() {},
-            send(payload) {
-                posts.push(Object.assign({}, xhr._req, { body: JSON.parse(payload) }));
-                if (typeof xhr.onload === 'function') { xhr.onload(); }
-            },
-        };
-        return xhr;
-    }
 
     let currentDoc = null;
     let scheduled = null;
     const { api, destroy } = createScormApi({
-        cmid: 1,
-        trackurl: 'https://example.test/track.php',
-        session: 'replay-session',
-        sesskey: 'replay-sesskey',
-        bindUnload: false,
         // Traces record SCORM calls, not the learner's input events, so replay every
         // commit as if the attempt had already started.
         awaitInteraction: false,
         getScoringDocument: () => currentDoc,
-        xhrFactory,
+        transport(data, flush) {
+            posts.push({ body: JSON.parse(JSON.stringify(data)), flush });
+            return true;
+        },
         setTimeout: (fn) => { scheduled = fn; return 1; },
         clearTimeout: () => { scheduled = null; },
     });
@@ -178,7 +153,7 @@ export function replayScormTrace(trace, options) {
     flushTimer();
     destroy();
 
-    // Merge every POSTed itemscores map in order: later POSTs carry the tracker's
+    // Merge the bridge buffers in order. Later updates carry the tracker's
     // accumulated state, so the merge is the final picture track.php would hold.
     const itemscores = {};
     for (const post of posts) {

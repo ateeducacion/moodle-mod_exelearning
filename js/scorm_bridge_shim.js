@@ -14,25 +14,9 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * In-iframe SCORM bridge shim for the secure (opaque-origin) package mode.
- *
- * This script is baked into every extracted package (copied to libs/ and injected
- * at the top of <head> by \mod_exelearning\local\scorm\scorm_injector) and runs
- * INSIDE the package iframe. It self-activates only when the iframe is a sandboxed,
- * opaque-origin document (secure mode, view.php drops allow-same-origin); in the
- * legacy same-origin mode it stays dormant so eXeLearning's pipwerks walks up to
- * the window.API hosted by the Moodle parent, exactly as before.
- *
- * When active it:
- *   1. Defines a local window.API (the SCORM 1.2 surface from js/scorm_tracker.js)
- *      whose buffered scores are posted to the Moodle parent over postMessage instead
- *      of being XHR'd here. The parent (js/scorm_bridge_relay.js) holds the sesskey
- *      and performs the authenticated track.php request; this iframe never sees it.
- *   2. Performs a handshake: it announces 'ready' and the parent replies with a nonce
- *      that authenticates subsequent score messages. Teacher-mode visibility is NOT
- *      handled here: the package hides teacher content by default and the host appends
- *      ?exe-teacher=1 to the iframe src to reveal the selector (read from the package's
- *      own location.search, which works even under the opaque origin).
+ * Injected before the SCO by scorm_injector. The opaque frame exposes
+ * window.API synchronously. A ready/config exchange binds score messages
+ * to this view. Only the parent relay has a sesskey and talks to track.php.
  *
  * Web storage, which throws in an opaque origin and which several eXeLearning scripts
  * read as they load, is not this script's: the external-media child, which every package
@@ -65,11 +49,7 @@
             win.localStorage.setItem(probe, '1');
             win.localStorage.removeItem(probe);
         } catch (e2) {
-            // Only an opaque origin denies web storage with a SecurityError. A
-            // QuotaExceededError (storage full) or a browser/policy that blocks first-party
-            // storage in a REAL same-origin iframe also throws here; treating those as
-            // "opaque" would activate the shim in legacy mode (where no parent relay listens),
-            // so buffered scores would post into a postMessage void and be silently lost.
+            // Storage quotas can also fail in an ordinary document.
             return !!(e2 && e2.name === 'SecurityError');
         }
         return false;
@@ -82,7 +62,8 @@
      * @returns {boolean} True for a {type:'scorm', action:'config'} message.
      */
     function isParentMessage(data) {
-        return !!data && data.type === 'scorm' && data.action === 'config';
+        return !!data && data.type === 'scorm' && data.action === 'config'
+            && typeof data.nonce === 'string' && data.nonce.length > 0;
     }
 
     /**
@@ -92,7 +73,7 @@
      * @returns {boolean} True for a {type:'scorm', action:'saved'} message.
      */
     function isOutcomeMessage(data) {
-        return !!data && data.type === 'scorm' && data.action === 'saved';
+        return !!data && data.type === 'scorm' && data.action === 'saved' && typeof data.ok === 'boolean';
     }
 
     // Marks a window name as holding the state of an attempt.
@@ -138,23 +119,21 @@
 
         function postToParent(msg) {
             try {
-                if (parentwin && parentwin.postMessage) { parentwin.postMessage(msg, '*'); }
-            } catch (e) { /* ignore */ }
+                parentwin.postMessage(msg, '*');
+                return true;
+            } catch (e) { return false; }
         }
 
-        // Bridge transport handed to the shared tracker: forward buffered scores to
-        // the parent. Identity (cmid, sesskey) lives in the parent; only the CMI
-        // buffer + per-iDevice scores cross the bridge, and track.php re-validates
-        // and clamps them server-side. Fire-and-forget; queued until the handshake
-        // delivers the nonce. flush says the package itself asked for this commit
-        // (LMSCommit, LMSFinish), which the page sends even when it is nothing new.
-        // Posting is not saving: the page answers later whether it was recorded.
+        // Hand off only the score buffer. The parent supplies the activity,
+        // attempt and credentials. An explicit commit requests a prompt retry.
         function send(msg) {
             msg.exelearningBridge = nonce;
-            if (ready) { postToParent(msg); } else { queue.push(msg); }
+            if (ready) { return postToParent(msg); }
+            queue.push(msg);
+            return true;
         }
         function scores(action, data, flush) {
-            send({
+            return send({
                 type: 'scorm',
                 action: action,
                 cmi: data.cmi,
@@ -163,7 +142,6 @@
                 answeredat: data.answeredat,
                 flush: flush === true
             });
-            return true;
         }
         function transport(data, flush) { return scores('track', data, flush); }
 
@@ -182,9 +160,6 @@
             // Resolve per-iDevice objectids from THIS document (same frame), not the
             // parent's iframe element.
             getScoringDocument: function () { return win.document; },
-            // No flush here as the page is left, for the same reason: the parent's
-            // pagehide sendBeacon (relay) sends what it was handed.
-            bindUnload: false,
             state: state,
             // Leave the state for the next page of the package (see readState) each time
             // it changes. Not on the way out: a name written while the page is going
@@ -196,7 +171,7 @@
         win.API = instance.api;
 
         function onMessage(e) {
-            if (e.source !== parentwin) { return; }   // Only trust the hosting Moodle frame.
+            if (!parentwin || e.source !== parentwin) { return; }   // Only trust the hosting Moodle frame.
             var data = e.data;
             if (isOutcomeMessage(data)) { instance.saved(data.ok === true); return; }
             if (!isParentMessage(data)) { return; }
@@ -227,8 +202,7 @@
     }
 
     /**
-     * Boot the shim: activate only inside an opaque sandbox. No-op otherwise (legacy
-     * same-origin mode, or any non-sandboxed context such as the test runner).
+     * Boot only in an opaque sandbox.
      *
      * @param {Window} win The window to boot in (default: the global window).
      * @returns {Object|null} The activate() handles when activated, else null.

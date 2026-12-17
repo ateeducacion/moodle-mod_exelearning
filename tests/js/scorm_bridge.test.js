@@ -82,9 +82,9 @@ describe('shim isSandboxedOpaque', () => {
         expect(shim.isSandboxedOpaque(win)).toBe(true);
     });
 
-    it('is FALSE when storage throws a non-SecurityError in a real same-origin iframe (legacy, not opaque)', () => {
+    it('is FALSE when storage throws a non-SecurityError in an ordinary document', () => {
         // A QuotaExceededError (or a disabled-storage policy) must NOT be mistaken for an
-        // opaque origin, or the shim would wrongly activate in legacy mode and lose grades.
+        // opaque origin, or the shim could activate without a parent relay.
         const quota = { origin: 'https://moodle.test', get localStorage() { throw new DOMException('full', 'QuotaExceededError'); } };
         expect(shim.isSandboxedOpaque(quota)).toBe(false);
         const generic = { origin: 'https://moodle.test', get localStorage() { throw new Error('nope'); } };
@@ -99,7 +99,9 @@ describe('shim isSandboxedOpaque', () => {
 
 describe('shim isParentMessage', () => {
     it('accepts config and rejects everything else', () => {
-        expect(shim.isParentMessage({ type: 'scorm', action: 'config' })).toBe(true);
+        expect(shim.isParentMessage({ type: 'scorm', action: 'config', nonce: 'N' })).toBe(true);
+        expect(shim.isParentMessage({ type: 'scorm', action: 'config' })).toBe(false);
+        expect(shim.isParentMessage({ type: 'scorm', action: 'config', nonce: '' })).toBe(false);
         expect(shim.isParentMessage({ type: 'scorm', action: 'ack' })).toBe(false);
         expect(shim.isParentMessage({ type: 'scorm', action: 'track' })).toBe(false);
         expect(shim.isParentMessage({ type: 'other', action: 'config' })).toBe(false);
@@ -170,6 +172,20 @@ describe('shim activate (handshake + transport)', () => {
         expect(win.API.LMSGetLastError()).toBe('101');
         deliver(win, { source: win.parent, data: { type: 'scorm', action: 'saved', ok: true } });
         expect(win.API.LMSGetLastError()).toBe('0');
+    });
+
+    it('keeps the buffer after a failed handoff and reports an error to the SCO', () => {
+        const win = makeFakeWin();
+        activateAnswered(win);
+        deliver(win, { source: win.parent, data: { type: 'scorm', action: 'config', nonce: 'N' } });
+        const post = win.parent.postMessage;
+        win.parent.postMessage = () => { throw new Error('Frame unavailable'); };
+        win.API.LMSSetValue('cmi.core.score.raw', '58');
+        expect(win.API.LMSCommit()).toBe('false');
+        expect(win.API.LMSGetLastError()).toBe('101');
+        win.parent.postMessage = post;
+        expect(win.API.LMSCommit()).toBe('true');
+        expect(win.postedToParent.at(-1).cmi['cmi.core.score.raw']).toBe('58');
     });
 
     it('ignores messages whose source is not the parent window', () => {
@@ -818,6 +834,7 @@ describe('relay createRelay (message handling)', () => {
     // Browsers can refuse a beacon. Synchronous XHR is a last, best-effort attempt.
     it.each([
         ['is too large for a beacon', 'x'.repeat(70 * 1024), undefined],
+        ['exceeds the UTF-8 byte limit', 'é'.repeat(40 * 1024), undefined],
         ['the browser refuses as a beacon', '90', () => false],
     ])('sends a result that %s synchronously when the page is left', (label, raw, sendBeacon) => {
         const { r, track, xhrCalls } = setup(new Error('offline'), { sendBeacon });

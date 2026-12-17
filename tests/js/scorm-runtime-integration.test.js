@@ -35,45 +35,33 @@ const runtimeSource = fs.readFileSync(path.resolve('assets/scorm/SCOFunctions.js
  * One persistent Moodle host, with a fresh runtime for each iframe navigation.
  *
  * @param {Object} [resume] Extra tracker config, as view.php supplies it for a resumed visit.
- * @param {boolean} [opaque] Whether commits leave through the bridge transport (secure mode).
  */
-function hostSession(resume = {}, opaque = false) {
+function hostSession(resume = {}) {
     const posts = [];
     const { createScormApi } = loadTracker(path.resolve('js/scorm_tracker.js'));
-    const { api } = createScormApi({
-        cmid: 1,
-        trackurl: '/track.php?id=1',
-        session: 'runtime-integration',
-        sesskey: 'test-sesskey',
-        bindUnload: false,
-        // This suite checks the runtime/tracker contract, not when an attempt starts.
-        awaitInteraction: false,
-        getScoringDocument: () => null,
-        setTimeout: () => 1,
-        clearTimeout: () => {},
-        transport: opaque ? (payload) => { posts.push(payload); return true; } : undefined,
-        xhrFactory: () => ({
-            status: 200,
-            responseText: '{"ok":true}',
-            open() {},
-            setRequestHeader() {},
-            abort() {},
-            send(body) { posts.push(JSON.parse(body)); },
-        }),
-        ...resume,
-    });
-    const finish = vi.spyOn(api, 'LMSFinish');
+    let state;
+    const finish = vi.fn();
     return {
-        api,
         posts,
         finish,
         page() {
-            const parent = { API: api };
+            const parent = {
+                get API() { throw new Error('SecurityError'); },
+                get API_1484_11() { throw new Error('SecurityError'); },
+            };
             parent.parent = parent;
-            if (opaque) {
-                Object.defineProperty(parent, 'API', { get() { throw new Error('SecurityError'); } });
-                Object.defineProperty(parent, 'API_1484_11', { get() { throw new Error('SecurityError'); } });
-            }
+            const { api } = createScormApi({
+                ...(state ? { state } : resume),
+                keep(value) { state = JSON.parse(JSON.stringify(value)); },
+                // This suite exercises the runtime contract after an attempt starts.
+                awaitInteraction: false,
+                getScoringDocument: () => null,
+                setTimeout: () => 1,
+                clearTimeout: () => {},
+                transport(payload) { posts.push(JSON.parse(JSON.stringify(payload))); },
+            });
+            const end = api.LMSFinish;
+            api.LMSFinish = () => { finish(); return end(); };
             const child = {
                 parent,
                 top: parent,
@@ -81,7 +69,7 @@ function hostSession(resume = {}, opaque = false) {
                 addEventListener: vi.fn(),
                 document: { addEventListener: vi.fn() },
             };
-            if (opaque) { child.API = api; }
+            child.API = api;
             child.window = child;
             const context = vm.createContext(child);
             vm.runInContext(wrapperSource, context);
@@ -111,7 +99,7 @@ function report(page, id, score, completed) {
 
 describe('vendored SCORM runtime → plugin tracker', () => {
     it('reports through the local bridge transport without accessing an opaque parent', () => {
-        const host = hostSession({}, true);
+        const host = hostSession();
         const page = host.page();
         register(page, 'secure-item');
         expect(page.exeScorm12.session.open({ ownsLifecycle: false })).toBe(true);
