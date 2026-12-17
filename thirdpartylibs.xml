@@ -1,19 +1,12 @@
 <?xml version="1.0"?>
 <!-- Note: the eXeLearning static editor lives under dist/static/ but is NOT
      committed to the repository (see .gitignore); it is fetched at build/release
-     time or installed from GitHub by an admin. It is therefore NOT declared here,
+     time. It is therefore NOT declared here,
      because Moodle's `grunt ignorefiles` stats every <location> and aborts on a
      missing path, which breaks `moodle-plugin-ci install`. When dist/static/ is
      bundled into a release zip, scripts/package.sh stamps a dist/static
      declaration into the ZIP's copy of this file automatically. -->
 <libraries>
-  <library>
-    <location>lib/content-delivery</location>
-    <name>eXeLearning Content Delivery</name>
-    <description>PHP runtime bundled with the ExeLearningMoodle namespace using tools/embed.php.</description>
-    <version>20816de47e93c0829cede02117f828d9fafc45d7</version>
-    <license>GPL-3.0-or-later</license>
-  </library>
   <library>
     <location>assets/scorm/SCORM_API_wrapper.js</location>
     <name>pipwerks SCORM API Wrapper</name>

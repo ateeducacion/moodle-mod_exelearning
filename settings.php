@@ -106,7 +106,8 @@ if ($ADMIN->fulltree) {
     $settings->add(new admin_setting_heading(
         'mod_exelearning/editorsettingsheading',
         get_string('editorsettings', 'mod_exelearning'),
-        ''
+        \mod_exelearning\local\embedded_editor_source_resolver::is_available()
+            ? '' : get_string('embeddednotinstalledadmin', 'mod_exelearning')
     ));
 
     $settings->add(new admin_setting_configcheckbox(

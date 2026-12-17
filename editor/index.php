@@ -97,12 +97,6 @@ $saveurl = new moodle_url('/mod/exelearning/editor/save.php');
 // Direct access to dist/static/ can fail on servers that block .zip, .md, etc.
 $editorbaseurl = $CFG->wwwroot . '/mod/exelearning/editor/static.php/' . $cm->id;
 
-// Embedded editing can be switched off site-wide (DEC-108-01); hiding the button
-// is not enough, a direct request to this bootstrap must be refused too.
-if (!exelearning_embedded_editor_enabled()) {
-    exelearning_editor_error_page(get_string('editordisabledbyadmin', 'mod_exelearning'));
-}
-
 // Read the editor template from the bundled installation (DEC-106-01).
 $editorindexsource = exelearning_get_embedded_editor_index_source();
 if ($editorindexsource === null) {
@@ -112,6 +106,13 @@ if ($editorindexsource === null) {
         exelearning_editor_error_page(get_string('embeddednotinstalledcontactadmin', 'mod_exelearning'));
     }
 }
+
+// Embedded editing can be switched off site-wide (DEC-108-01); hiding the button
+// is not enough, a direct request to this bootstrap must be refused too.
+if (!exelearning_embedded_editor_enabled()) {
+    exelearning_editor_error_page(get_string('editordisabledbyadmin', 'mod_exelearning'));
+}
+
 $html = @file_get_contents($editorindexsource);
 if ($html === false || empty($html)) {
     exelearning_editor_error_page(get_string('editorreaderror', 'mod_exelearning'));
@@ -145,7 +146,8 @@ $parsedwwwroot = parse_url($CFG->wwwroot);
 $wwwrootorigin = $parsedwwwroot['scheme'] . '://' . $parsedwwwroot['host']
     . (!empty($parsedwwwroot['port']) ? ':' . $parsedwwwroot['port'] : '');
 
-$embeddingconfigdata = [
+// Draft previews use the editor's isolated local viewer (DEC-1-01).
+$embeddingconfig = json_encode([
     'basePath' => $editorbaseurl,
     'parentOrigin' => $wwwrootorigin,
     'trustedOrigins' => [$wwwrootorigin],
@@ -157,31 +159,7 @@ $embeddingconfigdata = [
     ],
     'platform' => 'moodle',
     'pluginVersion' => get_config('mod_exelearning', 'version'),
-];
-
-// Opaque preview activation. The editor POSTs the whole project as one ZIP to
-// the authenticated management URL (sesskey + cmid in the query) and renders the
-// capability URL it gets back, served authless by preview.php under a sandbox CSP.
-//
-// Omitted under the php-wasm Playground: a service worker cannot serve a
-// genuinely opaque iframe, so the editor must FAIL CLOSED there (a clear preview
-// error) rather than silently downgrade the isolation boundary.
-if (!(defined('MOODLE_PLAYGROUND') && MOODLE_PLAYGROUND)) {
-    $previewquery = ['cmid' => (string) $cm->id, 'sesskey' => sesskey()];
-    $embeddingconfigdata['previewSnapshot'] = [
-        'managementUrl' => (new moodle_url('/mod/exelearning/editor/preview_session.php', $previewquery))->out(false),
-        'servingBaseUrl' => (new moodle_url('/mod/exelearning/preview.php'))->out(false),
-        // The client's default delete target appends /{previewId} to managementUrl,
-        // and the URL constructor drops the query string when it does — taking cmid
-        // and sesskey with it. An explicit template keeps them.
-        'deleteUrlTemplate' => (new moodle_url(
-            '/mod/exelearning/editor/preview_session.php',
-            $previewquery + ['previewId' => '{previewId}']
-        ))->out(false),
-    ];
-}
-
-$embeddingconfig = json_encode($embeddingconfigdata);
+]);
 
 // Approved style registry consumed by the editor's themeRegistryOverride
 // hook (see exelearning/exelearning#1722). Filters built-ins, appends
@@ -276,11 +254,7 @@ $configscript = <<<EOT
     // the Yjs theme bind and leaves the editor unresponsive. WP and Omeka-S
     // ship the same workaround: swallow 404s on .css / idevices URLs and
     // return an empty stylesheet so the editor keeps booting.
-    // Unlike those embedders, navigator.serviceWorker.register is deliberately
-    // left untouched: the preview renders through the editor's preview-sw.js,
-    // and without it the editor's blob: fallback loses the theme images
-    // (exelearning/exelearning issue 2476). The editor already catches a failed
-    // registration and falls back on its own, so no stub is needed.
+    // The editor manages its own workers and preview resources.
     (function() {
         var originalFetch = window.fetch;
         if (originalFetch) {

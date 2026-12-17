@@ -34,16 +34,15 @@ namespace mod_exelearning\local;
  * installer era is deliberately ignored. When the bundle is absent or fails
  * validation (a source checkout without `make build-editor`, a broken unpack),
  * embedded editing is simply unavailable: the edit button is not offered and the
- * editor endpoints answer 404.
+ * editor endpoints refuse the request.
  */
 class embedded_editor_source_resolver {
-    /**
-     * Directories expected in a valid static editor bundle.
-     * At least one must exist alongside index.html.
-     *
-     * @var string[]
-     */
-    const EXPECTED_ASSET_DIRS = ['app', 'libs', 'files'];
+    /** @var string[] Files required by the editor with local, isolated previews (DEC-1-01). */
+    private const REQUIRED_FILES = [
+        'index.html',
+        'app/preview.html',
+        'app/common/exe_external_media/dist/exe-external-media.manifest.json',
+    ];
 
     /**
      * Get the bundled editor directory inside the plugin.
@@ -68,31 +67,20 @@ class embedded_editor_source_resolver {
     /**
      * Validate that a directory contains a usable static editor installation.
      *
-     * Checks that index.html exists and is readable, and that at least one
-     * of the expected asset directories (app, libs, files) is present.
+     * Keep incomplete and pre-isolation bundles disabled. Release packaging
+     * verifies the exact viewer build once, outside the asset request path.
      *
      * @param string $dir Absolute path to the editor directory.
-     * @return bool True if the directory passes integrity checks.
+     * @return bool True if all required files are readable and nonempty.
      */
     public static function validate_editor_dir(string $dir): bool {
-        if (!is_dir($dir)) {
-            return false;
-        }
-
-        $indexpath = rtrim($dir, '/') . '/index.html';
-        if (!is_file($indexpath) || !is_readable($indexpath)) {
-            return false;
-        }
-
-        // At least one expected asset directory must exist.
-        $dir = rtrim($dir, '/');
-        foreach (self::EXPECTED_ASSET_DIRS as $assetdir) {
-            if (is_dir($dir . '/' . $assetdir)) {
-                return true;
+        foreach (self::REQUIRED_FILES as $file) {
+            $path = rtrim($dir, '/') . '/' . $file;
+            if (!is_file($path) || !is_readable($path) || !filesize($path)) {
+                return false;
             }
         }
-
-        return false;
+        return true;
     }
 
     /**

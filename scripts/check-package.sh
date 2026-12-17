@@ -51,6 +51,24 @@ if [ ! -d dist/static ]; then
     mkdir -p dist/static/app
     echo '<!doctype html><title>editor</title>' > dist/static/index.html
     echo 'fake' > dist/static/app/app.js
+
+    reject_editor() {
+        if bash scripts/package.sh "$RELEASE" > /dev/null 2> "$WORK/editor.err"; then
+            report "package.sh accepted an incompatible editor ($1)"
+        fi
+        grep -Fq "$1" "$WORK/editor.err" || report "the error must name $1"
+        [ ! -f "$ZIP" ] || report "an incompatible editor must not leave a ZIP behind"
+    }
+    reject_editor app/preview.html
+    echo '<!doctype html><title>preview</title>' > dist/static/app/preview.html
+    media=dist/static/app/common/exe_external_media/dist
+    mkdir -p "$media"
+    for file in exe-external-media.manifest.json exe-external-media-{host,child}.min.js; do
+        reject_editor "$file"
+        echo 'changed' > "$media/$file"
+        reject_editor "$file"
+        cp "js/exe_external_media/$file" "$media/$file"
+    done
 fi
 
 # The editor version must be known: with .editor-version hidden, packaging fails
@@ -128,7 +146,8 @@ for excluded in research scripts docs .github AGENTS.md composer.json codecov.ym
 done
 
 # 5) Runtime files that must ship.
-for required in README.md LICENSE thirdpartylibs.xml lib.php view.php lang/en/exelearning.php; do
+for required in README.md LICENSE thirdpartylibs.xml lib.php view.php lang/en/exelearning.php \
+        dist/static/app/preview.html dist/static/app/common/exe_external_media/dist/exe-external-media.manifest.json; do
     [ -e "$PKG/$required" ] || report "$required is missing from the release ZIP"
 done
 

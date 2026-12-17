@@ -423,14 +423,13 @@ modified. **`version.php` ships exactly as committed** — packaging validates t
 metadata (`make package` depends on `check-release-version`) but never rewrites
 it, so rebuilding the same tag on any day produces the same `version.php`.
 
-The bundled editor is mandatory (DEC-106-01): packaging **fails** — with a clear
-error and no partial ZIP — unless `dist/static/` holds a valid editor
-(`index.html` plus the expected asset directories) and `.editor-version` names a
-version. Run `make build-editor` first. The ZIP's `thirdpartylibs.xml` is then
-augmented with a `dist/static` declaration (version from `.editor-version`,
-licence AGPL-3.0-or-later); the committed copy is left untouched and still
-declares only the SCORM 1.2 runtime pair. There is no runtime editor
-installer: the ZIP is the only supported way the editor reaches a site.
+The bundled editor is mandatory (DEC-106-01). The packager checks the editor
+entry point, the local preview page, the exact viewer manifest and bundles, and
+the version in `.editor-version`. It stamps the editor version and AGPL-3.0-or-later
+licence in the packaged `thirdpartylibs.xml`. Follow the
+[compatibility and rollout instructions](docs/preview-serving-contract.md)
+before building the editor. `bash scripts/check-package.sh` tests both rejection
+and successful assembly in a clean checkout.
 
 Exclusions are driven by `.distignore` (a path is excluded when its top
 component or full relative path matches a pattern). `README.md` and

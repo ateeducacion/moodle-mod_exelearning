@@ -218,12 +218,17 @@ reviewed release package, and a given plugin version always ships one known
 editor build (pinned to the matching editor tag,
 [DEC-78-01](./research/decisiones/adr/DEC-78-01-fijar-editor-tag-en-release.md)).
 
-Administrators cannot update the editor independently: updating the editor means
-installing the next plugin release. When the bundle is absent (a source checkout)
-or invalid, the plugin degrades cleanly — the "Edit with eXeLearning" button is
-not offered and the editor endpoints answer 404. A leftover
-`moodledata/mod_exelearning/embedded_editor/` directory from older plugin
-versions is obsolete and ignored; it can be deleted manually at any time.
+Install the complete release ZIP to update both the plugin and its editor.
+When the bundle is missing or lacks isolated preview support, Moodle hides
+the edit button and shows a notice in the module settings. Uploading and
+playing saved activities remain available. A leftover
+`moodledata/mod_exelearning/embedded_editor/` from the old installer is ignored.
+
+When upgrading from a development build, **replace the whole plugin directory**
+and run Moodle's normal upgrade. Overlay copies can leave retired PHP routes
+accessible. After upgrading, site administrators may remove the old draft
+cache at `$CFG->tempdir/mod_exelearning/preview-snapshots/`. Saved packages,
+attempts and grades live elsewhere.
 
 The bundle is served only through `editor/static.php` (login and
 `moodle/course:manageactivities`), which never serves the editor's entry page:
