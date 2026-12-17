@@ -492,7 +492,8 @@ final class attempt_history_migrator_test extends advanced_testcase {
         [$target, $migrated] = $this->migrate([], function (\stdClass $target) use ($early, &$landed): void {
             global $CFG;
             $CFG->lock_factory = '\\mod_exelearning\\fixtures\\interrupting_lock_factory';
-            interrupting_lock_factory::$first = function (string $resource) use ($target, $early, &$landed): void {
+            $lock = 'ingest_' . $target->id . '_' . $early->id;
+            interrupting_lock_factory::$before[$lock] = function (string $resource) use ($target, $early, &$landed): void {
                 global $DB;
                 $landed[] = $resource;
                 $DB->insert_record('exelearning_attempt', (object) [
