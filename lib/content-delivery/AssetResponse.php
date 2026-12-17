@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace ExeLearningMoodle\ContentDelivery;
@@ -66,30 +67,32 @@ final class AssetResponse
         if (!$input) {
             return false;
         }
+        $sent = false;
         $output = fopen('php://output', 'wb');
-        try {
-            return $output && stream_copy_to_stream($input, $output, $plan['length'], $plan['offset']) === $plan['length'];
-        } finally {
-            fclose($input);
-            if ($output) {
-                fclose($output);
-            }
+        if ($output !== false) {
+            $sent = stream_copy_to_stream($input, $output, $plan['length'], $plan['offset']) === $plan['length'];
+            fclose($output);
         }
+        fclose($input);
+        return $sent;
     }
 
+    /** Weak comparison against a list of entity tags; a malformed list never matches. */
     public static function matches(?string $ifNoneMatch, string $etag): bool
     {
         if ($ifNoneMatch === null) {
             return false;
         }
-        $tag = '"' . $etag . '"';
-        foreach (explode(',', $ifNoneMatch) as $candidate) {
-            $value = trim($candidate);
-            if ($value === '*' || $value === $tag || $value === 'W/' . $tag) {
-                return true;
-            }
+        if (trim($ifNoneMatch, " \t") === '*') {
+            return true;
         }
-        return false;
+        // RFC 9110 section 8.8.3: commas may appear inside an opaque tag, so split on quotes.
+        $tag = '(?:W\/)?"([\x21\x23-\x7e\x80-\xff]*)"';
+        if (preg_match("/\\A[ \\t,]*$tag(?:[ \\t]*,[ \\t,]*$tag)*[ \\t,]*\\z/", $ifNoneMatch) !== 1) {
+            return false;
+        }
+        preg_match_all("/$tag/", $ifNoneMatch, $tags);
+        return in_array($etag, $tags[1], true);
     }
 
     /** @return array{start:int,end:int}|'unsatisfiable'|null Invalid or multipart requests use the full asset. */

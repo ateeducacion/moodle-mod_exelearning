@@ -311,6 +311,13 @@ final class snapshot_store_test extends advanced_testcase {
         ]));
         $this->assertSame('previewtoomanyfiles', $toomany['error']);
 
+        snapshot_store::set_limits_for_testing(['maxfiles' => 2, 'maxbytes' => 1073741824]);
+        $implicit = snapshot_store::replace($this->userid, $this->cmid, $this->zip([
+            'index.html' => 'a',
+            'media/clip.mp4' => 'b',
+        ]));
+        $this->assertSame('previewtoomanyfiles', $implicit['error'] ?? null);
+
         snapshot_store::set_limits_for_testing(['maxfiles' => 10000, 'maxbytes' => 8]);
         $toobig = snapshot_store::replace($this->userid, $this->cmid, $this->zip([
             'index.html' => str_repeat('x', 64),
@@ -452,16 +459,37 @@ final class snapshot_store_test extends advanced_testcase {
     }
 
     /**
-     * A project whose files have a percent sign, a hash or a question mark in their
-     * names can be previewed, and those files are served. Such a name is a file name and
-     * not a piece of a URL: read as one, it would have the archive refused as a whole.
+     * A rejected upload preserves any earlier snapshot, including literal question marks on Unix.
+     */
+    public function test_question_marks_are_read_only(): void {
+        $result = snapshot_store::replace($this->userid, $this->cmid, $this->zip(['index.html' => 'old']));
+        $id = $result['previewid'];
+        $dir = snapshot_store::get_content_dir($id);
+        if (DIRECTORY_SEPARATOR === '/') {
+            file_put_contents($dir . '/what?.txt', 'original');
+        }
+
+        $zip = $this->zip(['index.html' => 'new', 'what?.txt' => 'new']);
+        $rejected = snapshot_store::replace($this->userid, $this->cmid, $zip, $id);
+        $this->assertSame('invalidpreviewpath', $rejected['error'] ?? null);
+        $dir = snapshot_store::get_content_dir($id);
+        $this->assertSame('old', $this->sent(serving::serve($dir, 'index.html', [])));
+        if (DIRECTORY_SEPARATOR === '/') {
+            $response = serving::serve($dir, 'what?.txt', []);
+            $this->assertSame(200, $response['status']);
+            $this->assertSame('original', $this->sent($response));
+            $this->assertSame(404, serving::serve($dir, 'what.txt', [])['status']);
+        }
+    }
+
+    /**
+     * Percent signs and hashes in filenames survive extraction and serving without URL decoding.
      */
     public function test_file_names_are_not_read_as_urls(): void {
         $files = [
             'index.html' => 'x',
             'content/resources/100% natural.jpg' => 'percent',
             'content/resources/Tema #1.pdf' => 'hash',
-            'content/resources/what?.txt' => 'question',
             'content/resources/a%20b.txt' => 'encoded',
             "content/resources/it's & co.txt" => 'apostrophe',
         ];

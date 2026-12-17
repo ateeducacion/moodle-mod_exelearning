@@ -289,6 +289,7 @@ final class serving_test extends advanced_testcase {
         $this->assertTrue(serving::if_none_match_matches('*', 'key'));
         $this->assertTrue(serving::if_none_match_matches('"x", "key"', 'key'));
         $this->assertFalse(serving::if_none_match_matches('"other"', 'key'));
+        $this->assertFalse(serving::if_none_match_matches('"a,*,b"', 'key'));
     }
 
     /**

@@ -11,7 +11,7 @@
     <location>lib/content-delivery</location>
     <name>eXeLearning Content Delivery</name>
     <description>PHP runtime bundled with the ExeLearningMoodle namespace using tools/embed.php.</description>
-    <version>a546f8ce35143ecff3b2d3c6be939f8d73f02844</version>
+    <version>20816de47e93c0829cede02117f828d9fafc45d7</version>
     <license>GPL-3.0-or-later</license>
   </library>
   <library>

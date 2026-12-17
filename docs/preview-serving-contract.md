@@ -57,7 +57,7 @@ the new one, never a half-written one.
 ## What an archive must survive before extraction
 
 The PHP files in `lib/content-delivery` come from
-[Content Delivery a546f8ce3](https://github.com/ateeducacion/exelearning-content-delivery/tree/a546f8ce35143ecff3b2d3c6be939f8d73f02844).
+[Content Delivery 20816de47](https://github.com/ateeducacion/exelearning-content-delivery/tree/20816de47e93c0829cede02117f828d9fafc45d7).
 From that checkout, set `PLUGIN` to the absolute plugin directory and run
 
 ```sh
@@ -68,7 +68,8 @@ The preview adapter delegates to the bundled library.
 It checks names and declared sizes before extraction, then verifies each stream
 inside the private staging directory. A failed replacement leaves the old snapshot available.
 
-- entry count, uncompressed size, actual bytes per file and CRC;
+- file and directory count, including implicit parent directories counted once;
+- uncompressed size, actual bytes per file and CRC;
 - canonical, distinct names, including ASCII case aliases;
 - `serving::normalize_content_path()`, the same rule the serving side applies, so
   an entry that could not be requested back can never be stored. The rule takes a
@@ -79,6 +80,10 @@ inside the private staging directory. A failed replacement leaves the old snapsh
 - Unix symlinks, stored as a tiny entry whose contents are a path, which would
   otherwise pass every size and name check;
 - an `index.html` must be present, or it is not a preview.
+
+New preview ZIPs require portable names. A replacement containing `what?.txt` is refused
+and the existing snapshot remains available. On Unix a literal `?` in an older file is
+still readable as `%3F` in the URL. The usual capability and containment checks apply.
 
 Limits default to 1 GB / 10 000 entries and are configurable. A non-positive
 value falls back to the default: the guard cannot be switched off.
