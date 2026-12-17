@@ -145,6 +145,30 @@ describe('keeping the package frame\'s grant alive (js/content_grant_keeper.js)'
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
+    it('waits for the pending renewal when visibility changes during a slow request', async () => {
+        let finish;
+        answer = () => new Promise(resolve => { finish = resolve; });
+        keeper = window.exeContentGrant.keep(config());
+        await advance(5100);
+        document.dispatchEvent(new Event('visibilitychange'));
+        await advance(0);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        finish({ json: async () => [{ error: false, data: { lifetime: 3600 } }] });
+        await advance(3300);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('ignores a late refusal after the old grant keeper has been stopped', async () => {
+        let finish;
+        answer = () => new Promise(resolve => { finish = resolve; });
+        keeper = window.exeContentGrant.keep(config());
+        await advance(5100);
+        keeper.stop();
+        finish({ json: async () => [{ error: true }] });
+        await advance(0);
+        expect(shown()).toBe(false);
+    });
+
     it('does nothing for a frame that is not served with a grant', () => {
         document.getElementById('exelearningobject').setAttribute('src', 'https://moodle.test/pluginfile.php/9/x/index.html');
         expect(window.exeContentGrant.keep(config())).toBeNull();

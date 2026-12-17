@@ -38,7 +38,7 @@
     /**
      * @param {{iframeid: string, noticeid: string, cmid: number, lifetime: number,
      *          margin: number, retry: number, serviceurl: string}} config Times in seconds.
-     * @returns {{stop: function}|null} Null when the frame carries no grant (legacy mode).
+     * @returns {{stop: function}|null} Null when the frame carries no grant.
      */
     function keep(config) {
         var doc = root.document;
@@ -50,6 +50,7 @@
         var token = match[1];
         var timer = null;
         var stopped = false;
+        var renewing = false;
 
         function now() {
             return Date.now() / 1000;
@@ -76,6 +77,7 @@
         }
 
         function renew() {
+            renewing = true;
             root.fetch(config.serviceurl, {
                 method: 'POST',
                 credentials: 'same-origin',
@@ -88,6 +90,8 @@
             }).then(function (response) {
                 return response.json();
             }).then(function (answers) {
+                renewing = false;
+                if (stopped) { return; }
                 var data = answers && answers[0] && !answers[0].error && answers[0].data;
                 if (data && data.lifetime > 0) {
                     until = now() + data.lifetime;
@@ -96,10 +100,12 @@
                     schedule(config.retry);
                 } else {
                     // Moodle answered and said no: asking again would change nothing.
-                    stopped = true;
+                    stop();
                     tell(true);
                 }
             }).catch(function () {
+                renewing = false;
+                if (stopped) { return; }
                 // No answer at all. The grant may still have time; say so only once it has not.
                 tell(now() >= until);
                 wait(config.retry);
@@ -108,20 +114,20 @@
 
         // A sleeping laptop fires no timers: look again when the page is back.
         function onVisible() {
-            if (!doc.hidden) {
+            if (!doc.hidden && !renewing) {
                 schedule();
             }
         }
         doc.addEventListener('visibilitychange', onVisible);
         schedule();
 
-        return {
-            stop: function () {
-                stopped = true;
-                root.clearTimeout(timer);
-                doc.removeEventListener('visibilitychange', onVisible);
-            }
-        };
+        function stop() {
+            stopped = true;
+            root.clearTimeout(timer);
+            doc.removeEventListener('visibilitychange', onVisible);
+        }
+
+        return {stop: stop};
     }
 
     root.exeContentGrant = {keep: keep};
