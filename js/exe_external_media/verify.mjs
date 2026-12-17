@@ -43,6 +43,15 @@ export const EXPECTED_GRANT = 'SPDX-License-Identifier: AGPL-3.0-or-later OR GPL
 
 const sha256 = contents => createHash('sha256').update(contents, 'utf8').digest('hex');
 
+/** Match the public contract as well as both role digests, independently of JSON key order. */
+export function artifactHash({ libraryVersion, protocolVersion, capabilities, files }) {
+    const roles = Object.keys(files).sort().map(key => {
+        const { path, sha256, bytes } = files[key];
+        return [key, path, sha256, bytes];
+    });
+    return sha256(JSON.stringify([libraryVersion, protocolVersion, capabilities, roles]));
+}
+
 /**
  * @param {string} dir directory holding the vendored artifacts and their manifest
  * @param {{expectBuildHash?: string}} [options] the build hash published for the release
@@ -68,6 +77,9 @@ export function verifyVendoredArtifacts(dir, options = {}) {
     if (manifest.protocolVersion !== 1) {
         return ['unsupported media protocol version'];
     }
+    if (typeof manifest.libraryVersion !== 'string' || !Array.isArray(manifest.capabilities)) {
+        return ['missing runtime version or capabilities'];
+    }
     const files = manifest.files;
     if (
         Object.keys(files).length !== 2 ||
@@ -92,7 +104,7 @@ export function verifyVendoredArtifacts(dir, options = {}) {
                     'Change eXeLearning core and re-vendor; a local edit here is invisible upstream.',
             );
         }
-        if (typeof record.bytes === 'number' && statSync(artifactPath).size !== record.bytes) {
+        if (statSync(artifactPath).size !== record.bytes) {
             problems.push(`${key}: size mismatch — manifest says ${record.bytes}`);
         }
         if (!contents.includes(EXPECTED_GRANT)) {
@@ -100,16 +112,8 @@ export function verifyVendoredArtifacts(dir, options = {}) {
         }
     }
 
-    // The digest list is itself covered, so editing a file and its digest together does
-    // not produce a manifest that agrees with itself.
-    const recomputed = sha256(
-        Object.keys(manifest.files)
-            .sort()
-            .map(key => `${key}:${manifest.files[key].sha256}`)
-            .join('\n'),
-    );
-    if (manifest.buildHash !== recomputed) {
-        problems.push('buildHash does not match the manifest file list — the manifest was edited by hand');
+    if (manifest.buildHash !== artifactHash(manifest)) {
+        problems.push('buildHash does not match the runtime contract and file list');
     }
 
     if (options.expectBuildHash && manifest.buildHash !== options.expectBuildHash) {
