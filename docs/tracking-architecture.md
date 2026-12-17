@@ -1,7 +1,7 @@
 # Tracking architecture — SCORM 1.2, one channel
 
 > Status: **implemented**. `mod_exelearning` grades through a **single** ingestion channel:
-> the SCORM 1.2 shim (`js/scorm_tracker.js` → `track.php`) plus the mobile web service, both
+> the SCORM 1.2 shim (`js/scorm_tracker.js` → parent relay → `track.php`) plus the mobile web service, both
 > entering the same server-side pipeline. The second channel (xAPI ingestion, DEC-85-01) was
 > **removed** in DEC-122-01 — see [Retired: the xAPI ingestion channel](#retired-the-xapi-ingestion-channel).
 >

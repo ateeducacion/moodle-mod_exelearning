@@ -27,19 +27,20 @@ funnels every channel into **one** server-side scoring method, `track::ingest()`
         │  buffers CMI pairs; on cmi.suspend_data, resolves each scored iDevice
         │  to its stable objectid from the page's own DOM (DEC-5-01)
         │  postMessage { exelearningBridge:<nonce>, type:'scorm', action:'track',
-        │                cmi, itemscores, answered }
+        │                cmi, itemscores, answered, answeredat }
         ▼
  relay                    js/scorm_bridge_relay.js   (inline in view.php, the Moodle page)
         │  takes a message only from the window of the package frame, with the nonce;
         │  adds the sesskey, which the package never sees
-        │  POST { id:<cmid>, sesskey, session, cmi, itemscores, answered }
+        │  POST { id:<cmid>, sesskey, session, view, sequence, package,
+        │         cmi, itemscores, answered, answeredat }
         ▼
  track.php                (sesskey + capability; web/AJAX entry)
         │  required_param id (track.php:40) · decode body, then
         │  tracking_endpoint::require_body_sesskey (track.php:51) — the key is in the
         │  body, never the query string (SEC-04)
         │  require_login (track.php:57) · preview gate / require_capability (track.php:62-65)
-        │  payload validation (track.php:68-70)
+        │  payload validation → tracking_endpoint::commit (web ordering)
         ▼
  track::ingest()          classes/local/track.php:59-233   ← SHARED scoring pipeline
         │  clamp+normalise score · filter to registered objectids · recompute overall
@@ -86,39 +87,50 @@ own files. Two scripts stand between the iDevices and the endpoint.
   objectid that attempt left (`player_iframe::frame_name()`), because the package
   reads its data before the Moodle page could answer a message. The attempt's token is
   not in it: it stays in the Moodle page ([Resuming](#resuming-dec-193-01)).
-- **In the Moodle page**, `js/scorm_bridge_relay.js` takes a message only when it comes
-  from the window of the package frame and carries the nonce of the handshake, and
-  forwards it to `track.php`. A save counts as made only when `track.php` says it was
-  recorded: Moodle answers a failure of an AJAX script (an expired session, a wrong
-  `sesskey`) with HTTP 200 and an error body. One save is on its way at a time, so an
-  older result answered late cannot overwrite a newer one; what arrives meanwhile goes
-  when that one is answered, and data the server already has is not sent again. A save
-  that gets no answer in 30 seconds counts as failed. A save that was not recorded is
-  tried again three times, five seconds apart, each new result with tries of its own,
-  and again when the connection comes back or the package itself commits (`LMSCommit`).
-  Whatever is still pending when the page is
-  left goes out with `sendBeacon`, or in a synchronous request when it is too large for
-  a beacon (over 60 KiB) or the browser refuses it.
-- **Posting a result is not saving it.** These are three different things, and only the
-  endpoint's answer tells the last two apart:
+- **In the Moodle page**, the relay checks the frame window, action and handshake
+  nonce. It adds the activity, attempt token, package hash and session key to a
+  web request. Only the parent has those credentials. Each score buffer contains
+  all CMI values, item scores and answer times, including earlier pages. A newer
+  buffer replaces a pending one. The relay sends one ordinary request at a time
+  and reports only the latest result to the frame.
+- **Timing.** The shim forwards each write as a `hold` once an attempt has
+  started. The relay normally waits for `LMSCommit`, `LMSFinish` or the 500 ms
+  autocommit. A scored buffer over 60 KiB gets an earlier ordinary save after
+  the current burst of writes because it exceeds the relay's beacon limit.
+  Hiding the Moodle page starts a save of pending or held data. On `pagehide`
+  a beacon can also carry the latest unconfirmed result. If it is too large
+  or the browser declines it, a synchronous request is a last resort that the
+  browser may block. Restoring from the back-forward cache retries unconfirmed
+  work. Neither a beacon nor page dismissal confirms delivery.
+- **Ordering.** A retry carries the same sequence within the current view.
+  After authentication, `tracking_endpoint::commit()` checks a receipt in
+  the Moodle session under its write lock. The key binds the learner, activity,
+  revision, attempt token and view. An exact duplicate of a recorded request
+  gets its previous acknowledgement. Earlier sequences are ignored and
+  conflicting data for the same sequence fails. Revoking the attempt takes
+  precedence. The last 32 active views retain only a sequence, digest, attempt
+  number and gradebook outcome. These receipts expire with the session or on
+  eviction. They do not order different sessions or tabs. Existing per-user
+  locking and answer times still govern concurrent visits. Mobile clients use
+  the same scoring service directly without these web receipts.
 
-  | Step | What says so | Who holds the result until the next step |
-  | --- | --- | --- |
-  | Handed over: the Moodle page has the message | nothing yet; `LMSCommit` answers `"true"` because it cannot wait | the relay, for as long as the page is open |
-  | Recorded: the attempt has it | `ok` in the answer, `true` or `false`, and no `error` | the server |
-  | Published: the gradebook has it | `ok: true` | the server; with `ok: false` the attempt is recorded and the gradebook refused the grade |
+  | Stage | Evidence |
+  | --- | --- |
+  | Handoff | `LMSCommit` synchronously returns `"true"` when the transport accepts the buffer. |
+  | Recorded | A successful HTTP response includes a positive integer `attempt`, a boolean `ok` and no error. |
+  | Published | A recorded result with `ok: true`. With `ok: false`, the gradebook declined the recorded grade. |
 
-  The package hands over each score as it writes it, not only when it commits (a `hold`
-  message, which the relay sends only if the page is left first), because what a frame
-  posts while the Moodle page is going away reaches nobody. The relay answers each save
-  with a `saved` message, and `LMSGetLastError` is 101 after one that was not recorded.
-- **The learner is told when a result could not be saved.** Once the tries run out, a
-  notice above the package (`#exelearning-unsaved`, `role="alert"`, also in fullscreen)
-  says so and offers to try again; it says what came of that, and goes away by itself
-  when the result is saved. Two answers no retry changes are told at once with their
-  reason and without the button: the attempt limit (`maxattemptsreached`) and an attempt
-  a teacher deleted (`attemptdeleted`). A result still unsaved when the page is left, with
-  the connection still down, is lost: nothing keeps it on the device.
+  Preview and no-op responses never confirm a grade. Moodle can return HTTP
+  200 for a session error, so the relay checks the response body. A failed
+  recording sets `LMSGetLastError` to 101. The next recorded result clears it.
+- **Learner feedback.** A save taking over three seconds shows a pending
+  notice. An unanswered request times out after 30 seconds. Each new result
+  gets three automatic retries five seconds apart. A new connection or an
+  explicit commit can retry sooner. After failure the accessible notice
+  (`#exelearning-unsaved`, also in fullscreen) offers a retry and reports its
+  outcome. An attempt limit or deletion instead shows the reason immediately.
+  Keep the viewer open during a connection outage. Closing the page before
+  confirmation can still lose work. The relay keeps no offline copy on disk.
 - **The relay keeps the Moodle session alive.** The frame reads its files with the grant,
   and `content.php` starts no session, so moving through the pages of a package does not
   renew the session as it does in a same-origin frame. Each page of the package reports `ready`,
@@ -206,9 +218,7 @@ never read or write it.
   loads (a `location` message from `js/scorm_bridge_shim.js`): the frame has no
   origin, so the Moodle page cannot read where it is. The relay
   (`js/scorm_bridge_relay.js`) takes what follows the address the package is served
-  from, grant included, as the package-relative path and reports it. In the
-  development mode, same-origin, the tracker reads the frame's address itself on
-  every iframe `load` (`reportLocation()` in `js/scorm_tracker.js`). `track.php`
+  from, strips the read grant and reports the package-relative path. `track.php`
   stores it only when it names one of the package's own pages (`index.html` or a
   page under `html/`) that exists at the current revision. That keeps out a
   traversal, an absolute URL and any other HTML file of the package (an attached
@@ -441,17 +451,11 @@ script, which no binding would stop from reading the pages it runs in. Adding th
 binding is the fourth argument of `get_user_key()` in `content_grant::url()` and one
 test (`test_a_grant_survives_a_change_of_address`).
 
-The sandbox also grants `allow-downloads`, in both iframe modes
-(`player_iframe::sandbox_tokens()`) and in the CSP `sandbox` directive sent with every
-package document (`player_iframe::content_security_policy()`) and editor preview document
-(`preview\serving::csp_header()`); a CSP sandbox applies to the document itself, so it
-must allow downloads too. Without it the browser silently drops every download the frame
-starts: `<a download>` links and the download-source-file iDevice's "Download .elpx"
-button, which rebuilds the package in the browser (exelearning/exelearning#2488). The
-token is acceptable in the opaque-origin (secure) frame: it only hands a file to the
-browser's download UI, gives the package no access to the parent page or to Moodle's
-cookies and storage, and browsers still gate a sandboxed frame's downloads on user
-activation. Both CSPs also allow `blob:` in `worker-src`. Otherwise that button's
+Both the iframe (`player_iframe::sandbox_tokens()`) and the response CSP
+(`player_iframe::content_security_policy()`) grant `allow-downloads`. The
+download-source-file iDevice needs it to deliver the reconstructed ELPX
+(exelearning/exelearning#2488). Browser controls still apply. The CSP also
+allows `blob:` in `worker-src`. Otherwise that button's
 fflate compression cannot start its workers, and in packages exported before
 exelearning/exelearning#2489 it hangs at "Processing... 100%".
 
@@ -500,10 +504,9 @@ requested from the provider.
 
 ## What is, and is not, tech debt
 
-The SCORM 1.2 `window.API` shim in `view.php` is **not** considered tech debt: it is
-the deliberate compatibility surface (DEC-0-03) that lets an unmodified web export
-report scores, and since DEC-122-01 retired the xAPI channel it is the only browser
-channel there is (`tracking-architecture.md`).
+The SCORM 1.2 `window.API` shim in the package frame is the compatibility
+surface (DEC-0-03) that lets unmodified web exports report scores. It is
+the only browser tracking channel since DEC-122-01.
 
 The tech debt is the **serve-time HTML injection** into the extracted package:
 `\mod_exelearning\local\scorm\scorm_injector::inject()`

@@ -83,15 +83,10 @@ Hay que aislar el paquete de Moodle sin perder lo que el paquete necesita de Moo
 
 ### El paquete se muestra siempre en un origen opaco
 
-El iframe del paquete lleva `sandbox="allow-scripts allow-popups allow-forms
-allow-downloads"`. Lo que se deja fuera, y por qué:
-
-- `allow-same-origin`: es la decisión. Sin él el documento no tiene origen, y `parent`,
-  `top`, las cookies y el almacenamiento de Moodle quedan fuera de su alcance.
-- `allow-top-navigation`: un paquete no debe poder cambiar la URL de la página.
-- `allow-modals`: `alert`/`confirm`/`prompt` permiten retener al usuario.
-- `allow-popups-to-escape-sandbox`: una ventana abierta por el paquete nacería sin
-  sandbox. Con el token ausente, lo que el paquete abre hereda sus restricciones.
+El marco del paquete usa `sandbox="allow-scripts allow-forms allow-downloads"`.
+Conserva el origen opaco y carece de acceso a la página de Moodle, sus cookies y
+su almacenamiento. El paquete tampoco puede abrir ventanas, mostrar diálogos
+modales ni desplazar la navegación de la página principal.
 
 Cada documento del paquete que un navegador puede abrir y ejecutar (HTML, XHTML, SVG,
 XML) se envía además con una cabecera `Content-Security-Policy` cuya directiva `sandbox`
@@ -106,11 +101,9 @@ al proveedor mientras se analiza la página. El perfil estricto, por defecto, no
 `https:` genérico en imágenes, medios ni scripts, de modo que el script del paquete no
 tiene un canal fácil para sacar lo que lee.
 
-No hay ajuste de administración que devuelva `allow-same-origin`. Queda una única
-excepción, de desarrollo: la constante `EXELEARNING_UNSAFE_LEGACY_IFRAME`, que el
-blueprint del Moodle Playground define porque su service worker (php-wasm) no puede
-servir un marco opaco. Fuera de ese entorno no debe definirse. Cuando el modo seguro no
-puede mostrarse, la página enseña un aviso; nunca recurre al mismo origen.
+El aislamiento también se aplica al desarrollo y al Moodle Playground. Si el entorno
+no puede servir el contenido en un marco opaco, la página muestra un aviso y
+mantiene las restricciones.
 
 ### Los ficheros se sirven con una concesión por sesión
 
@@ -241,7 +234,7 @@ El [PR 1 de ATE](https://github.com/ateeducacion/moodle-mod_exelearning/pull/1) 
 registro su identificador definitivo. La implementación actual incorpora dos ajustes
 a la propuesta inicial.
 
-- En producción, [el visor](../../../classes/local/ui/player_iframe.php) solo concede
+- [El visor](../../../classes/local/ui/player_iframe.php) solo concede
   `allow-scripts allow-forms allow-downloads`. El paquete no puede abrir ventanas por
   su cuenta. El visor valida el canal del marco, el foco, la activación del usuario y
   el destino HTTP o HTTPS antes de abrir un enlace sin referencia a la ventana original.
@@ -250,4 +243,8 @@ a la propuesta inicial.
   conservan su panel.
 
 El [contrato de entrega](../../../docs/preview-serving-contract.md) indica la procedencia
-del reproductor y los componentes comunes de PHP.
+del visor y el orden de instalación. El editor genera la vista previa local
+del borrador. Moodle conserva los permisos, la entrega de las revisiones
+publicadas y el seguimiento. El servidor confirma el número del intento y
+conserva en sesión un acuse por vista para evitar que un reintento tardío
+sustituya a la respuesta más reciente.

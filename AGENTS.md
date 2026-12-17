@@ -8,8 +8,9 @@ supported version to follow an external example.
 ## Orientation
 
 - `lib.php` exposes callbacks; implementation lives in `classes/local/` and `classes/grades/`.
-- `view.php` + `js/scorm_tracker.js` → `track.php` → `classes/local/track.php` →
-  attempts, gradebook and completion. The mobile API shares `track::ingest()`.
+- In-frame `js/scorm_tracker.js` + shim → parent `js/scorm_bridge_relay.js` in
+  `view.php` → `track.php` → `tracking_endpoint::commit()` → `track::ingest()` →
+  attempts, gradebook and completion. Mobile clients share `track::ingest()`.
 - `classes/local/package.php` interprets manifests; `package_manager.php` manages
   revisions and extraction; `editor/` integrates the prebuilt editor in `dist/static/`.
 - Code and tests define current behavior. Consult [ARCHITECTURE](docs/ARCHITECTURE.md)

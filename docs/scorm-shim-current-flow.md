@@ -37,44 +37,15 @@ The frame keeps the permissions documented in [TRACKING](TRACKING.md).
    Non-evaluable records and empty score fields do not create per-item grades.
 4. Nothing is sent until the learner interacts with an iDevice and a score is then
    written on that page, so the load-time 0 seeds never create an attempt. From then
-   on `LMSCommit` hands the buffered state to the relay immediately; a 500 ms
-   autocommit also hands over critical changes. The relay posts it to `track.php`,
-   one save at a time, tries again when a save is not recorded, tells the learner
-   when it could not be saved, and sends what is still pending when the Moodle page
-   is left, also what the package wrote and had not committed
-   ([TRACKING](TRACKING.md), "The bridge").
-   Without the bridge (the development mode that serves the package in Moodle's
-   own origin) the tracker makes the request itself, by the same rules:
-   `LMSCommit` sends the buffered state immediately and a 500 ms autocommit
-   persists critical changes. A write the endpoint did not record keeps the
-   buffer dirty for the next send, sets the last error to 101 and is sent again
-   by itself up to three times, five seconds apart; each new write gets its own
-   three tries. That is a failed HTTP
-   status, and also a 200 that is not the endpoint's own answer: Moodle reports
-   a failed AJAX script (an expired session, a rejected key, a database error)
-   with HTTP 200 and the error in the body, so the tracker reads the body and
-   takes a commit as recorded only when it carries `ok` and names no error.
-   The last error goes back to 0 with a recorded commit and with each
-   `LMSInitialize`, because the package's wrapper gives up on a page whose last
-   error is not 0 right after initialising.
-   An asynchronous commit unanswered after 30 seconds is given up on as one that
-   failed (`xhr.timeout`, which fires `timeout` and not `error`); a synchronous
-   one cannot have that limit, since setting it throws in a page.
-   Every commit carries the whole buffered state, so a commit still travelling
-   is aborted when the next one leaves: arriving last, it would put older
-   scores back. An aborted request fires neither `load` nor `error` (checked in
-   Playwright's Chromium, Firefox and WebKit builds), so its answer never
-   reaches the tracker. The server may still record it, after the newer one:
-   requests carry no order the server could check yet.
-   When the Moodle page is left (`pagehide`) the host sends what is still
-   buffered in a beacon (`navigator.sendBeacon()`), a request the browser
-   finishes after the page is gone. Chromium refuses a synchronous request there
-   ("Synchronous XHR in page dismissal"), which is what the host used before;
-   it is kept for a browser without beacons, for a body over 60 KiB, and for a
-   beacon the browser refuses (the 64 KiB it allows are shared by every pending
-   one). Firefox and Safari still send it.
-5. `track.php` validates login, activity permissions and the sesskey in the JSON
-   body, then calls `track::ingest()`. `save_track` uses the same ingestion service.
+   on, the shim passes complete buffers to the parent. Explicit commits request a
+   save immediately. Otherwise critical writes trigger a 500 ms autocommit. The
+   relay starts large scored writes earlier, saves pending data when hidden and
+   checks the response before reporting a recorded result. See
+   [ordering, confirmation and retry limits](TRACKING.md#the-bridge).
+5. `track.php` checks login, activity permissions and the session key from
+   the JSON body. Under the Moodle session lock, `tracking_endpoint::commit()`
+   orders retries from this view and calls `track::ingest()`. The mobile
+   `save_track` service calls that same scoring code directly.
 6. The service acknowledges preview and ungraded activity requests without writes
    (DEC-0-06, DEC-126-01). Scored work is serialized per activity/user, constrained
    by the attempt limit, clamped and filtered to registered objectids.
