@@ -71,7 +71,7 @@ final class player_iframe_test extends advanced_testcase {
 
     /**
      * The package always runs in an opaque origin: the sandbox tokens MUST drop
-     * allow-same-origin and allow-popups-to-escape-sandbox, keep the scripts/popups/forms
+     * allow-same-origin and popup permissions, keep the scripts and forms
      * the iDevices need plus allow-downloads (without it the browser drops the package's
      * downloads, e.g. the "Download .elpx" button), and never grant top navigation or modals.
      */
@@ -80,7 +80,7 @@ final class player_iframe_test extends advanced_testcase {
         $list = explode(' ', $tokens);
 
         $this->assertContains('allow-scripts', $list);
-        $this->assertContains('allow-popups', $list);
+        $this->assertNotContains('allow-popups', $list);
         $this->assertContains('allow-forms', $list);
         $this->assertContains('allow-downloads', $list);
 
@@ -207,7 +207,7 @@ final class player_iframe_test extends advanced_testcase {
         // And what it may ask this site for is no wider than in the strict profile.
         $this->assertStringContainsString("connect-src $own;", $csp);
         $this->assertStringContainsString("form-action $own;", $csp);
-        $this->assertStringContainsString('sandbox allow-scripts allow-popups allow-forms allow-downloads', $csp);
+        $this->assertStringContainsString('sandbox allow-scripts allow-forms allow-downloads', $csp);
         $this->assertStringContainsString("worker-src $own blob:;", $csp);
     }
 

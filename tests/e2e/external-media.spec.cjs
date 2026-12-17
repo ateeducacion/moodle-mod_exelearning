@@ -51,6 +51,18 @@ test('author scripts and theme styles run only in the opaque package document', 
     await expect(page.locator('html')).not.toHaveAttribute('data-package-origin');
 });
 
+test('the viewer opens a reader link without granting popup permission to the package', async ({ page, context }) => {
+    await providers(page);
+    await page.goto(ACTIVITY);
+    await expect(page.locator('#exelearningobject')).not.toHaveAttribute('sandbox', /allow-popups|allow-same-origin/);
+    const opened = context.waitForEvent('page');
+    await content(page).getByRole('link', { name: 'Reference' }).click();
+    const tab = await opened;
+    await expect(tab).toHaveURL('https://example.org/reference');
+    expect(await tab.evaluate(() => [window.opener, document.referrer])).toEqual([null, '']);
+    await tab.close();
+});
+
 test('the package asks no provider for anything until the learner does', async ({ page }) => {
     const asked = await providers(page);
     await page.goto(ACTIVITY);

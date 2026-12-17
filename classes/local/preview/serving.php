@@ -89,7 +89,7 @@ class serving {
     /**
      * The sandbox-first preview CSP: a single line, directives joined by "; ", no
      * trailing ";". The sandbox tokens are hardcoded to allow-scripts
-     * allow-popups allow-forms allow-downloads: the preview is ALWAYS opaque and must
+     * allow-forms allow-downloads: the preview is ALWAYS opaque and must
      * NOT inherit the published-content escape hatch (player_iframe::sandbox_tokens()
      * can add allow-same-origin under the dev-only legacy hatch, which would defeat
      * opacity — never reuse it here). allow-downloads lets the previewed package's
@@ -113,7 +113,7 @@ class serving {
         global $CFG;
         $own = $CFG->wwwroot . '/mod/exelearning/preview.php/';
         return implode('; ', [
-            'sandbox allow-scripts allow-popups allow-forms allow-downloads',
+            'sandbox allow-scripts allow-forms allow-downloads',
             "default-src $own",
             "script-src $own 'unsafe-inline' 'unsafe-eval'",
             "style-src $own 'unsafe-inline'",

@@ -53,7 +53,7 @@ final class serving_test extends advanced_testcase {
     public function test_csp_header(): void {
         global $CFG;
         $own = $CFG->wwwroot . '/mod/exelearning/preview.php/';
-        $expected = "sandbox allow-scripts allow-popups allow-forms allow-downloads; "
+        $expected = "sandbox allow-scripts allow-forms allow-downloads; "
             . "default-src $own; "
             . "script-src $own 'unsafe-inline' 'unsafe-eval'; "
             . "style-src $own 'unsafe-inline'; "
@@ -82,8 +82,7 @@ final class serving_test extends advanced_testcase {
     /**
      * A framed document gets the intersection of this directive and the editor's
      * iframe attribute, so a token core does not grant would do nothing there and
-     * too much in a tab of its own. Two that core grants are left out on purpose:
-     * the preview shows no presentation, and a tab it opens stays sandboxed.
+     * too much in a tab of its own. Moodle also omits presentation access.
      */
     public function test_sandbox_grants_nothing_core_does_not(): void {
         $core = self::core_policy()['sandboxTokens'];
@@ -93,7 +92,7 @@ final class serving_test extends advanced_testcase {
         $this->assertNotContains('allow-same-origin', $core);
         $this->assertSame([], array_values(array_diff($tokens, $core)));
         $this->assertSame(
-            ['allow-presentation', 'allow-popups-to-escape-sandbox'],
+            ['allow-presentation'],
             array_values(array_diff($core, $tokens))
         );
     }

@@ -4,10 +4,8 @@
     "sandboxTokens": [
         "allow-scripts",
         "allow-forms",
-        "allow-popups",
         "allow-downloads",
-        "allow-presentation",
-        "allow-popups-to-escape-sandbox"
+        "allow-presentation"
     ],
     "permissionsPolicy": "camera=(), microphone=(), geolocation=(), payment=()",
     "scriptableTypes": [

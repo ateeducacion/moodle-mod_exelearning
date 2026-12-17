@@ -319,7 +319,7 @@ jobs:
           # copy: file, digest and buildHash can all be rewritten together, and a check that
           # trusted them would pass a consistent forgery. This line is the out-of-band half.
           # Bump it in the same commit that re-vendors the artifact.
-          node js/exe_external_media/verify.mjs js/exe_external_media --build-hash "6e31ed27adf507f730df268651d470ac36c8436d6ebcfe5f9e8dbd562a80311e"
+          node js/exe_external_media/verify.mjs js/exe_external_media --build-hash "fe640e71a24bd0330c272f50b5eb7ea98e354d5296f5bab401e46bc2adb78f16"
 
       - name: JS unit tests with coverage
         run: npx vitest run --coverage --reporter=default --reporter=junit --outputFile=junit-js.xml

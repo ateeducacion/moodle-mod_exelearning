@@ -134,10 +134,8 @@ final class player_iframe {
      * Deliberately OMITS allow-same-origin (forcing an opaque origin so the package cannot
      * reach Moodle's DOM/cookies/session), allow-top-navigation (a package must never change
      * the parent URL), allow-modals (alert/confirm/prompt UX traps) and
-     * allow-popups-to-escape-sandbox (an escaped popup would reopen at Moodle's real origin
-     * without the sandbox). allow-scripts/allow-popups/allow-forms are kept because
-     * eXeLearning v4 iDevices need jQuery + scripts, popups (interactive-video, hidden-image)
-     * and forms (quick-questions, form, scrambled-list).
+     * popup permissions. The viewer handles user-activated web links in secure mode.
+     * Activities such as quick questions still need scripts and forms.
      *
      * allow-downloads is kept too: without it the browser silently drops every download the
      * frame starts, i.e. <a download> links and the download-source-file iDevice's
@@ -145,7 +143,7 @@ final class player_iframe {
      * (exelearning/exelearning#2488). It is safe in the opaque frame: it only lets the frame
      * hand a file to the browser's download UI, grants no access to the parent page or to
      * same-origin cookies/storage, and browsers still gate a sandboxed frame's downloads on
-     * user activation. It is appended last, after the scripts/popups/forms prefix.
+     * user activation.
      *
      * @return string Space-separated sandbox token list.
      */
@@ -155,7 +153,7 @@ final class player_iframe {
             // documents (the php-wasm Playground) can load the package CSS/JS. Never used in production.
             return 'allow-same-origin allow-scripts allow-popups allow-forms allow-downloads';
         }
-        return 'allow-scripts allow-popups allow-forms allow-downloads';
+        return 'allow-scripts allow-forms allow-downloads';
     }
 
     /**

@@ -56,7 +56,15 @@ the new one, never a half-written one.
 
 ## What an archive must survive before extraction
 
-The preview adapter delegates to the bundled Content Delivery library.
+The PHP files in `lib/content-delivery` come from
+[Content Delivery a546f8ce3](https://github.com/ateeducacion/exelearning-content-delivery/tree/a546f8ce35143ecff3b2d3c6be939f8d73f02844).
+From that checkout, set `PLUGIN` to the absolute plugin directory and run
+
+```sh
+php tools/embed.php ExeLearningMoodle "$PLUGIN/lib/content-delivery"
+```
+
+The preview adapter delegates to the bundled library.
 It checks names and declared sizes before extraction, then verifies each stream
 inside the private staging directory. A failed replacement leaves the old snapshot available.
 
@@ -97,7 +105,7 @@ sandbox-first CSP **verbatim**:
 
 ```
 Content-Security-Policy:
-  sandbox allow-scripts allow-popups allow-forms allow-downloads; default-src OWN;
+  sandbox allow-scripts allow-forms allow-downloads; default-src OWN;
   script-src OWN 'unsafe-inline' 'unsafe-eval'; style-src OWN 'unsafe-inline';
   img-src OWN data: blob: https:; media-src OWN data: blob: https:;
   font-src OWN data:; connect-src OWN; worker-src OWN blob:;
@@ -117,10 +125,10 @@ trailing `;`. Core sends the `sandbox` directive alone; the resource directives 
 this plugin's. What must agree with core is checked against core itself:
 `tests/fixtures/preview-policy.v1.json` is a copy of core's
 `test/fixtures/preview-policy/v1.json`, which a core spec holds to
-`src/shared/security/previewSandbox.ts`, and `serving_test` reads it. Three
-differences are deliberate and asserted there: this sandbox leaves out
-`allow-presentation` and `allow-popups-to-escape-sandbox`, and it does not send the
-policy with a PDF.
+`src/shared/security/previewSandbox.ts`, and `serving_test` reads it. Moodle omits
+`allow-presentation` and does not send the policy with a PDF. Both reject popup
+permissions. In a viewer the host checks frame focus and user activation before
+opening an HTTP(S) link without an opener.
 
 `frame-src` is the preview alone. No provider's player works in a document without an
 origin, so the trusted editor owns the player. Editors supporting inline playback

@@ -609,7 +609,7 @@ if (!$mainfile) {
     // (\mod_exelearning\local\ui\player_iframe). Both modes
     // omit allow-top-navigation (a package must not change the parent URL) and
     // allow-modals; secure mode also omits allow-same-origin (opaque origin, so the
-    // package cannot reach this page) and allow-popups-to-escape-sandbox. Both modes
+    // package cannot reach this page) and all popup permissions. Both modes
     // grant allow-downloads so <a download> links and the download-source-file
     // iDevice's "Download .elpx" button work (exelearning/exelearning#2488).
     // The frame shares a row with the panel this page plays an external video in when

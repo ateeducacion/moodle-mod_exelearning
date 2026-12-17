@@ -194,8 +194,13 @@ videos without granting the package access to Moodle.
   YouTube, Vimeo, Dailymotion and EducaMadrid. Other embeds and PDFs have a link
   fallback.
 
-Both halves are the bundle eXeLearning core builds, vendored unmodified under
-`js/exe_external_media/`. This is independent of, and does not affect, the SCORM bridge.
+Both halves in `js/exe_external_media/` come from
+[eXeLearning f2cc20560](https://github.com/ateeducacion/exelearning/tree/f2cc2056055f855c91c9db584ccf16d7aa9b037a).
+Run `bun install --frozen-lockfile` and `bun run bundle:external-media` there and
+compare `public/app/common/exe_external_media/dist/` with the plugin directory.
+In secure mode, the package cannot open windows directly. The viewer checks focus
+and user activation before opening a web link in a new tab without an opener.
+The SCORM bridge uses its own channel.
 
 This plugin verifies the vendored bytes
 (`node js/exe_external_media/verify.mjs js/exe_external_media`), unit-tests how the
