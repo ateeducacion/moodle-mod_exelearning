@@ -34,6 +34,7 @@ require_once($CFG->dirroot . '/mod/exelearning/lib.php');
  * @category   test
  * @copyright  2026 ATE (Área de Tecnología Educativa)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @covers     \mod_exelearning\local\tracking_endpoint
  * @covers     \mod_exelearning\local\resume
  * @covers     \mod_exelearning\local\track
  * @covers     \mod_exelearning\local\attempts
@@ -105,7 +106,7 @@ final class resume_test extends advanced_testcase {
         array $extra = []
     ): array {
         [$instance, $course, $cm, $student] = $activity;
-        return track::ingest($instance, $course, $cm, (int) $student->id, $extra + [
+        return tracking_endpoint::commit($instance, $course, $cm, (int) $student->id, $extra + [
             'session'  => $session,
             'answered' => $answered ?? array_keys($scores),
             'cmi'      => [
@@ -1106,5 +1107,88 @@ final class resume_test extends advanced_testcase {
         $this->assertSame('attemptdeleted', $this->commit($activity, $idle, [self::FIRST => 40], 'incomplete')['error']);
         $this->assertSame(1, $this->commit($activity, $live, [self::FIRST => 80], 'incomplete')['attempt']);
         $this->assertSame(2, $this->commit($activity, $issue(), [self::FIRST => 20], 'incomplete')['attempt']);
+    }
+
+    /**
+     * An early save still travelling must not undo the newer answer sent
+     * during pagehide. A second delivery of the latter is the same attempt.
+     */
+    public function test_late_commit_cannot_reopen_a_completed_attempt(): void {
+        global $DB;
+        $activity = $this->create_activity();
+        [$instance, , , $student] = $activity;
+        $current = [self::FIRST => 80, self::SECOND => 90];
+        $older = [self::FIRST => 40, self::SECOND => 0];
+        $view = ['view' => str_repeat('a', 32)];
+        $newest = $view + ['sequence' => 2, 'answeredat' => [self::FIRST => 2000, self::SECOND => 2500]];
+        $previous = $view + ['sequence' => 1, 'answeredat' => [self::FIRST => 1000]];
+        $this->assertSame(1, $this->commit($activity, 'visit1', $current, 'passed', null, $newest)['attempt']);
+        $this->assertSame(1, $this->commit($activity, 'visit1', $current, 'passed', null, $newest)['attempt']);
+        $this->commit($activity, 'visit1', $older, 'incomplete', [self::FIRST], $previous);
+
+        $row = $DB->get_record('exelearning_attempt', [
+            'exelearningid' => $instance->id, 'userid' => $student->id, 'itemnumber' => 0,
+        ], '*', MUST_EXIST);
+        $this->assertEqualsWithDelta(85, $row->rawscore, 0.001);
+        $this->assertSame('passed', $row->status);
+        $this->assertNull(resume::open_attempt($instance, (int) $student->id));
+    }
+
+    /**
+     * A raw-only commit has no iDevice answer times to disambiguate arrivals.
+     */
+    public function test_late_raw_score_cannot_overwrite_a_newer_result(): void {
+        global $DB;
+        $activity = $this->create_activity();
+        [$instance, , , $student] = $activity;
+        $view = ['view' => str_repeat('b', 32)];
+        foreach ([2 => 85, 1 => 20] as $sequence => $score) {
+            $this->commit($activity, 'visit1', [], 'incomplete', null, $view + [
+                'sequence' => $sequence,
+                'cmi' => ['cmi.core.score.raw' => $score, 'cmi.core.lesson_status' => 'incomplete'],
+            ]);
+        }
+        $this->assertEqualsWithDelta(85, $DB->get_field('exelearning_attempt', 'rawscore', [
+            'exelearningid' => $instance->id, 'userid' => $student->id, 'itemnumber' => 0,
+        ], MUST_EXIST), 0.001);
+    }
+
+    /**
+     * A failed delivery can succeed on retry. Only an exact replay of that
+     * request is acknowledged, and deletion takes precedence over a receipt.
+     */
+    public function test_receipt_requires_a_recorded_live_attempt(): void {
+        $activity = $this->create_activity();
+        [$instance, , , $student] = $activity;
+        $extra = ['view' => str_repeat('c', 32), 'sequence' => 1];
+        $send = fn(int $score) => $this->commit($activity, 'visit1', [self::FIRST => $score], 'incomplete', null, $extra);
+        $instance->migrating = 1;
+        $this->assertSame('migrating', $send(80)['error']);
+        $instance->migrating = 0;
+        $this->assertSame(1, $send(80)['attempt']);
+        $this->assertSame('sequenceconflict', $send(30)['error']);
+        $this->assertSame(['ok' => true, 'attempt' => 1], $send(80));
+        attempts::delete_attempt($instance, (int) $student->id, 1);
+        $this->assertSame('attemptdeleted', $send(80)['error']);
+    }
+
+    /**
+     * Two tabs resuming the same attempt count their commits independently.
+     * A session retains a bounded set of receipts without learner responses.
+     */
+    public function test_receipts_are_bounded_and_scoped_to_the_view(): void {
+        global $SESSION;
+        $activity = $this->create_activity();
+        $SESSION->mod_exelearning_receipts = array_fill(0, 32, []);
+        foreach (['d' => 12, 'e' => 1] as $tab => $sequence) {
+            $result = $this->commit($activity, 'visit1', [self::FIRST => 60], 'incomplete', null, [
+                'view' => str_repeat($tab, 32), 'sequence' => $sequence,
+            ]);
+            $this->assertSame(1, $result['attempt']);
+        }
+        $receipts = $SESSION->mod_exelearning_receipts;
+        $this->assertCount(32, $receipts);
+        $this->assertArrayNotHasKey(1, $receipts);
+        $this->assertEqualsCanonicalizing(['ok', 'sequence', 'attempt', 'digest'], array_keys(end($receipts)));
     }
 }

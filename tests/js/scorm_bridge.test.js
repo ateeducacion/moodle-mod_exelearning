@@ -382,6 +382,7 @@ describe('relay pure validators', () => {
     it('isTrackMessage requires the scorm/track shape with a cmi object', () => {
         expect(relay.isTrackMessage({ type: 'scorm', action: 'track', cmi: {} })).toBe(true);
         expect(relay.isTrackMessage({ type: 'scorm', action: 'track' })).toBe(false);
+        expect(relay.isTrackMessage({ type: 'scorm', action: 'track', cmi: [] })).toBe(false);
         expect(relay.isTrackMessage({ type: 'scorm', action: 'ready' })).toBe(false);
         expect(relay.isTrackMessage(null)).toBe(false);
     });
@@ -418,7 +419,11 @@ describe('relay createRelay (message handling)', () => {
         const cw = { postMessage: vi.fn() };
         const iframe = { contentWindow: cw };
         const elements = { exelearningobject: iframe, 'exelearning-unsaved': extra.notice || null };
-        const doc = { getElementById: (id) => elements[id] || null };
+        const doc = {
+            getElementById: (id) => elements[id] || null,
+            addEventListener: (type, fn) => { listeners[type] = fn; },
+            visibilityState: 'visible',
+        };
         const fetchCalls = [];
         const fetchImpl = (url, opts) => {
             fetchCalls.push({ url, opts });
@@ -436,8 +441,15 @@ describe('relay createRelay (message handling)', () => {
         const listeners = {};
         const win = {
             addEventListener: (type, fn) => { listeners[type] = fn; },
-            setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
-            clearTimeout: () => {},
+            setTimeout: (fn, ms) => {
+                const timer = { fn, ms };
+                timers.push(timer);
+                return timer;
+            },
+            clearTimeout: timer => {
+                const i = timers.indexOf(timer);
+                if (i !== -1) timers.splice(i, 1);
+            },
             ...extra.window,
         };
         const xhrCalls = [];
@@ -459,7 +471,7 @@ describe('relay createRelay (message handling)', () => {
         });
         // Lets the answer of a save be read.
         const settle = async () => { for (let i = 0; i < 5; i++) { await Promise.resolve(); } };
-        return { r, cw, iframe, fetchCalls, beaconCalls, xhrCalls, timers, listeners, track, settle };
+        return { r, cw, iframe, doc, fetchCalls, beaconCalls, xhrCalls, timers, listeners, track, settle };
     }
 
     it('replies to ready (from the iframe) with the config + nonce', () => {
@@ -478,7 +490,7 @@ describe('relay createRelay (message handling)', () => {
         expect(fetchCalls).toHaveLength(1);
         expect(fetchCalls[0].url).toBe('/track.php?id=42');
         const body = JSON.parse(fetchCalls[0].opts.body);
-        expect(body).toEqual({ id: 42, session: 'tok', sesskey: 'SK', cmi: { 'cmi.core.score.raw': '80' }, itemscores: { 'ide-a': { scorepct: 80 } } });
+        expect(body).toEqual({ id: 42, session: 'tok', sesskey: 'SK', view: 'N', sequence: 1, cmi: { 'cmi.core.score.raw': '80' }, itemscores: { 'ide-a': { scorepct: 80 } } });
     });
 
     it('carries the sesskey in the POST body, never in the endpoint URL (SEC-04)', () => {
@@ -521,6 +533,19 @@ describe('relay createRelay (message handling)', () => {
         expect(fetchCalls).toHaveLength(0);
     });
 
+    it('ignores malformed score messages without discarding a pending result', async () => {
+        const { r, track, beaconCalls, fetchCalls } = setup();
+        const cmi = {};
+        cmi.self = cmi;
+        track('80', { action: 'hold' });
+        track('90', { cmi });
+        track('93', { action: 'hold', cmi: [] });
+        track('94', { action: 'hold', cmi });
+        r.flushBeacon();
+        expect(fetchCalls).toHaveLength(0);
+        expect(JSON.parse(await beaconCalls[0].blob.text()).cmi['cmi.core.score.raw']).toBe('80');
+    });
+
     it('flushBeacon sends a payload that is still on its way when the page is left', () => {
         const { r, track, beaconCalls } = setup();
         track();
@@ -540,6 +565,10 @@ describe('relay createRelay (message handling)', () => {
     // track.php is a Moodle AJAX script: an expired session or a rejected session key
     // is answered with HTTP 200 and the error in the body.
     it.each([
+        ['a bare success flag without an attempt', { ok: true, body: '{"ok":true}' }],
+        ['a failure flag without an attempt', { ok: true, body: '{"ok":false}' }],
+        ['an invalid attempt id', { ok: true, body: '{"ok":true,"attempt":0}' }],
+        ['a rejected HTTP request', { ok: false, body: '{"ok":true,"attempt":1}' }],
         ['a Moodle error and status 200', { ok: true, body: '{"error":"Invalid sesskey","errorcode":"invalidsesskey"}' }],
         ['an answer that asks to send it again', { ok: false, body: '{"ok":false,"error":"locktimeout"}' }],
         ['a page that is not the endpoint answer', { ok: true, body: '<!DOCTYPE html><html><body>Log in</body></html>' }],
@@ -631,6 +660,20 @@ describe('relay createRelay (message handling)', () => {
         expect(timers).toHaveLength(0);
     });
 
+    it.each([{ ok: true, noop: true }, { ok: true, mode: 'preview' }])(
+        'accepts %j without retrying or claiming a saved grade', async answer => {
+            const { r, cw, track, settle, fetchCalls, beaconCalls, listeners } = setup({ ok: true, body: JSON.stringify(answer) });
+            r.init();
+            track();
+            await settle();
+            listeners.online();
+            listeners.pagehide();
+            expect(fetchCalls).toHaveLength(1);
+            expect(beaconCalls).toHaveLength(0);
+            expect(cw.postMessage).not.toHaveBeenCalled();
+        }
+    );
+
     it('does not take the answer to an older result as confirming a newer one', async () => {
         const { r, track, settle, beaconCalls } = setup([
             { ok: true, body: '{"ok":true,"attempt":1}' },
@@ -651,6 +694,23 @@ describe('relay createRelay (message handling)', () => {
     });
 
     // Answered after a newer one, an older save would put its scores back.
+    it('numbers full buffers in the relay and reuses the same number on beacon and retry', async () => {
+        const { r, track, listeners, fetchCalls, beaconCalls, settle } = setup(new Error('offline'));
+        r.init();
+        track('50', { sequence: 77, view: 'forged' });
+        await settle();
+        track('90', { action: 'hold' });
+        listeners.pagehide();
+        listeners.pageshow({ persisted: true });
+        await settle();
+        const bodies = fetchCalls.map(call => JSON.parse(call.opts.body));
+        expect(bodies[0]).toMatchObject({ view: 'N', sequence: 1 });
+        expect(bodies[1]).toMatchObject({ view: 'N', sequence: 2 });
+        expect(await beaconCalls[0].blob.text()).toBe(fetchCalls[1].opts.body);
+        listeners.online();
+        expect(fetchCalls[2].opts.body).toBe(fetchCalls[1].opts.body);
+    });
+
     it('sends one save at a time, and the newest one once the save on its way is answered', async () => {
         let answerFirst;
         const first = new Promise((resolve) => { answerFirst = resolve; });
@@ -755,8 +815,7 @@ describe('relay createRelay (message handling)', () => {
         expect(fetchCalls).toHaveLength(2);
     });
 
-    // A beacon is refused over 64 KiB, counted over every beacon still pending. Firefox
-    // and Safari still send a synchronous request while the page is left.
+    // Browsers can refuse a beacon. Synchronous XHR is a last, best-effort attempt.
     it.each([
         ['is too large for a beacon', 'x'.repeat(70 * 1024), undefined],
         ['the browser refuses as a beacon', '90', () => false],
@@ -779,6 +838,54 @@ describe('relay createRelay (message handling)', () => {
             expect(fetchCalls).toHaveLength(0);
             track('70');
             expect(fetchCalls).toHaveLength(1);
+        });
+
+        it('starts a large save when hidden before autocommit, and waits for confirmation', async () => {
+            const { r, cw, doc, track, listeners, settle, fetchCalls, beaconCalls, xhrCalls } = setup();
+            const raw = 'á'.repeat(35 * 1024);
+            r.init();
+            track(raw, { action: 'hold' });
+            listeners.visibilitychange();
+            expect(fetchCalls).toHaveLength(0);
+            doc.visibilityState = 'hidden';
+            listeners.visibilitychange();
+            listeners.visibilitychange();
+            track(raw);
+            expect(fetchCalls).toHaveLength(1);
+            expect(JSON.parse(fetchCalls[0].opts.body).cmi['cmi.core.score.raw']).toBe(raw);
+            expect(fetchCalls[0].opts.keepalive).toBeUndefined();
+            expect(cw.postMessage).not.toHaveBeenCalled();
+            await settle();
+            expect(cw.postMessage).toHaveBeenCalledWith({ type: 'scorm', action: 'saved', ok: true }, '*');
+            listeners.pagehide();
+            expect(beaconCalls).toHaveLength(0);
+            expect(xhrCalls).toHaveLength(0);
+        });
+
+        it('retries a held-only beacon after a BFCache restoration, even if the beacon was queued', async () => {
+            const { r, cw, track, listeners, settle, fetchCalls, beaconCalls } = setup();
+            r.init();
+            track('70', { action: 'hold' });
+            listeners.pagehide();
+            expect(beaconCalls).toHaveLength(1);
+            expect(cw.postMessage).not.toHaveBeenCalled();
+            listeners.pageshow({ persisted: true });
+            expect(fetchCalls).toHaveLength(1);
+            expect(fetchCalls[0].opts.body).toBe(await beaconCalls[0].blob.text());
+            await settle();
+            expect(cw.postMessage).toHaveBeenCalledOnce();
+            listeners.pageshow({ persisted: true });
+            expect(fetchCalls).toHaveLength(1);
+        });
+
+        it('queues the latest write even if it restores the previous confirmed score', async () => {
+            const { r, track, settle, beaconCalls } = setup();
+            track('70');
+            await settle();
+            track('90');
+            track('70', { action: 'hold' });
+            r.flushBeacon();
+            expect(JSON.parse(await beaconCalls[0].blob.text()).cmi['cmi.core.score.raw']).toBe('70');
         });
 
         it('is sent when the page is left before the commit', async () => {
@@ -812,6 +919,32 @@ describe('relay createRelay (message handling)', () => {
     });
 
     // Posting a message saves nothing: the package hears what became of its commit.
+    it.each(['hold', 'track'])('never acknowledges an older score after another %s', async action => {
+        let resolve;
+        const second = new Promise(done => { resolve = done; });
+        const { track, cw, settle, fetchCalls } = setup([{ ok: true, body: '{"ok":true,"attempt":1}' }, () => second]);
+        track('55');
+        track('92', { action });
+        await settle();
+        expect(cw.postMessage).not.toHaveBeenCalled();
+        track('92');
+        expect(fetchCalls).toHaveLength(2);
+        resolve({ ok: true, text: () => Promise.resolve('{"ok":true,"attempt":1}') });
+        await settle();
+        expect(cw.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'scorm', action: 'saved', ok: true }, '*');
+    });
+
+    it('does not settle a later equal score with an earlier acknowledgement', async () => {
+        const { track, cw, settle, fetchCalls } = setup({ ok: true, body: '{"ok":true,"attempt":1}' });
+        track('70');
+        track('90');
+        track('70');
+        await settle();
+        await settle();
+        expect(fetchCalls.map(call => JSON.parse(call.opts.body).sequence)).toEqual([1, 3]);
+        expect(cw.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'scorm', action: 'saved', ok: true }, '*');
+    });
+
     it('tells the package whether each commit was recorded', async () => {
         const { cw, track, settle } = setup([new Error('offline'), { ok: true, body: '{"ok":true,"attempt":1}' }]);
         track('70');
@@ -846,6 +979,22 @@ describe('relay createRelay (message handling)', () => {
                 },
             };
         }
+
+        it('keeps the result available for manual retry after Moodle returns an expired session', async () => {
+            const expired = { ok: true, body: '{"errorcode":"invalidsesskey"}' };
+            const { track, settle, shown, offers, useUpTries, button, fetchCalls } = withNotice(
+                [expired, expired, expired, expired, recorded]
+            );
+            track('70');
+            await useUpTries();
+            expect(shown()).toBe('Not saved');
+            expect(offers()).toBe(true);
+            button.click();
+            await settle();
+            expect(shown()).toBe('Saved');
+            expect(fetchCalls).toHaveLength(5);
+            expect(new Set(fetchCalls.map(call => call.opts.body)).size).toBe(1);
+        });
 
         it('says nothing while it is still trying, then says so and offers to try again', async () => {
             const { track, settle, timers, shown, offers } = withNotice(new Error('offline'));
@@ -926,6 +1075,41 @@ describe('relay createRelay (message handling)', () => {
             expect(shown()).toBe('Saved');
         });
 
+        it('announces a slow save and waits for confirmation before announcing success', async () => {
+            let resolve;
+            const pending = new Promise(done => { resolve = done; });
+            const { track, shown, settle, timers, offers } = withNotice(() => pending);
+            track('70');
+            expect(shown()).toBeNull();
+            expect(timers[0].ms).toBe(3000);
+            timers[0].fn();
+            expect(shown()).toBe('Saving');
+            expect(offers()).toBe(false);
+            resolve({ ok: true, text: () => Promise.resolve(recorded.body) });
+            await settle();
+            expect(shown()).toBe('Saved');
+        });
+
+        it('keeps the notice pending when the retry succeeds but a newer result is still in flight', async () => {
+            const offline = new Error('offline');
+            let resolve;
+            const latest = new Promise(done => { resolve = done; });
+            const { track, settle, useUpTries, button, shown } = withNotice(
+                [offline, offline, offline, offline, recorded, () => latest]
+            );
+            track('55');
+            await useUpTries();
+            button.click();
+            track('90');
+            await settle();
+            expect(shown()).toBe('Saving');
+            resolve({ ok: true, text: () => Promise.resolve(recorded.body) });
+            await settle();
+            expect(shown()).toBe('Saved');
+            track('95', { action: 'hold' });
+            expect(shown()).not.toBe('Saved');
+        });
+
         it('says nothing about a save that went well', async () => {
             const { track, settle, shown } = withNotice(recorded);
             track('70');
@@ -938,9 +1122,14 @@ describe('relay createRelay (message handling)', () => {
             ['maxattemptsreached', { ok: false, body: '{"ok":false,"error":"maxattemptsreached"}' }, 'No attempts left'],
             ['attemptdeleted', { ok: true, body: '{"ok":false,"error":"attemptdeleted"}' }, 'Attempt deleted'],
         ])('gives the reason of a refusal (%s) and does not try again', async (label, answer, text) => {
-            const { track, settle, timers, fetchCalls, shown, offers } = withNotice(answer);
+            const { r, track, settle, timers, fetchCalls, shown, offers, listeners, beaconCalls } = withNotice(answer);
+            r.init();
             track('70');
             await settle();
+            listeners.online();
+            listeners.pagehide();
+            listeners.pageshow({ persisted: true });
+            expect(beaconCalls).toHaveLength(0);
             expect(shown()).toBe(text);
             expect(offers()).toBe(false);
             expect(timers).toHaveLength(0);
