@@ -39,8 +39,8 @@
   <library>
     <location>js/exe_external_media</location>
     <name>eXeLearning external media (built bundle)</name>
-    <description>Host and child bundles of the eXeLearning external-media library, built by https://github.com/exelearning/exelearning (the digests of both files and the hash of the build are in exe-external-media.manifest.json; CI checks them against the build hash pinned in .github/workflows/ci.yml). view.php inlines the host bundle in the activity page and package_manager installs the child bundle in every package as libs/exe-external-media-child.min.js.</description>
-    <version>1.2.0-pilot.1</version>
+    <description>Host and child bundles built from https://github.com/ateeducacion/exelearning/tree/f2cc2056055f855c91c9db584ccf16d7aa9b037a. The workflow verifies the build hash and the individual file digests. view.php includes the host bundle and package_manager adds the child bundle to each package.</description>
+    <version>1.2.0-rc.1</version>
     <license>GPLv3+</license>
     <licenseversion>3.0+</licenseversion>
   </library>
