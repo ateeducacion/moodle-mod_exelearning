@@ -150,8 +150,7 @@ final class lib_helpers_test extends advanced_testcase {
         $this->resetAfterTest();
 
         $dir = make_temp_directory('mod_exelearning/lw-' . random_string(6)) . '/static';
-        make_writable_directory($dir . '/app');
-        file_put_contents($dir . '/index.html', 'x');
+        $this->getDataGenerator()->get_plugin_generator('mod_exelearning')->create_bundled_editor($dir);
         $CFG->mod_exelearning_bundled_editor_dir = $dir;
 
         $this->assertTrue(exelearning_embedded_editor_enabled());
@@ -173,8 +172,7 @@ final class lib_helpers_test extends advanced_testcase {
         $this->resetAfterTest();
 
         $dir = make_temp_directory('mod_exelearning/lw-' . random_string(6)) . '/static';
-        make_writable_directory($dir . '/app');
-        file_put_contents($dir . '/index.html', 'x');
+        $this->getDataGenerator()->get_plugin_generator('mod_exelearning')->create_bundled_editor($dir);
         $CFG->mod_exelearning_bundled_editor_dir = $dir;
 
         set_config('editordisabled', 1, 'exelearning');
@@ -195,8 +193,7 @@ final class lib_helpers_test extends advanced_testcase {
         $this->setAdminUser();
 
         $dir = make_temp_directory('mod_exelearning/lw-' . random_string(6)) . '/static';
-        make_writable_directory($dir . '/app');
-        file_put_contents($dir . '/index.html', 'x');
+        $this->getDataGenerator()->get_plugin_generator('mod_exelearning')->create_bundled_editor($dir);
         $CFG->mod_exelearning_bundled_editor_dir = $dir;
 
         $course = $this->getDataGenerator()->create_course();

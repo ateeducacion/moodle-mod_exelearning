@@ -305,6 +305,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify the vendored external-media artifact
+        run: make verify-player
+
       - name: JS unit tests with coverage
         run: npx vitest run --coverage --reporter=default --reporter=junit --outputFile=junit-js.xml
 
@@ -328,6 +331,32 @@ jobs:
           files: ./junit-js.xml
           flags: javascript
           disable_search: true
+
+  # Browser tests of the external-media bundles as this plugin ships them
+  # (js/exe_external_media and js/external_media_boot.js), with the package in a sandboxed
+  # frame without an origin, in Chromium, Firefox and WebKit. The config serves the
+  # checkout itself: no PHP, database or Moodle. The same command runs locally.
+  embed:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: External-media browser tests
+        run: npm run test:e2e:embed
 
   # Guards for the release pipeline. Static (DEC-78-01): a published release must
   # build the embedded editor from the matching editor TAG, never from the moving

@@ -15,10 +15,7 @@
 
 // Resilience script inlined by editor/index.php (exelearning/exelearning issue 2476).
 //
-// The editor's preview needs its preview-sw.js: without it the preview falls back
-// to a blob: URL where the theme CSS url(...) images (navigation icons, sprites)
-// cannot resolve. The editor already handles a failed registration itself, so the
-// bootstrap must leave navigator.serviceWorker.register untouched.
+// Worker registration belongs to the editor. Only explicit saves upload a project.
 const fs = require('fs');
 const path = require('path');
 
@@ -34,7 +31,15 @@ function runBootstrap(window) {
     new Function('window', 'navigator', block)(window, window.navigator);
 }
 
-describe('editor bootstrap: preview service worker', () => {
+describe('editor bootstrap', () => {
+    it('only supplies authenticated editing and save settings to the static editor', () => {
+        const source = fs.readFileSync(path.join(__dirname, '../../editor/index.php'), 'utf8');
+        expect(source).toContain("'initialProjectUrl'");
+        expect(source).toContain("'saveUrl'");
+        expect(source).toContain('Referrer-Policy: strict-origin');
+        expect(source).not.toMatch(/previewSnapshot|previewHttp|preview_session\.php|\/preview\.php/);
+    });
+
     it('leaves navigator.serviceWorker.register to the editor', () => {
         const register = vi.fn();
         const window = { navigator: { serviceWorker: { register } } };

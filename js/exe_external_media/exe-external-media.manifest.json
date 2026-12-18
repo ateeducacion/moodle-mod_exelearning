@@ -1,0 +1,21 @@
+{
+    "libraryVersion": "1.2.0-rc.2",
+    "protocolVersion": 1,
+    "capabilities": [
+        "inline-slot-v1",
+        "viewer-lifecycle-v1"
+    ],
+    "files": {
+        "child": {
+            "path": "exe-external-media-child.min.js",
+            "sha256": "47ffdde5ff2d6333e921103d9cf9ad031712d16eeb147e0a223d122308816177",
+            "bytes": 19160
+        },
+        "host": {
+            "path": "exe-external-media-host.min.js",
+            "sha256": "67f47f5d932a812088a23d6a01f895d6c5542c847f57756efbaee201a697a758",
+            "bytes": 25283
+        }
+    },
+    "buildHash": "377612d79bf16eadbd626b6058e86512a2940bf955520c2316f08942ea8d80c0"
+}

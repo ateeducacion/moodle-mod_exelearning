@@ -51,6 +51,24 @@ if [ ! -d dist/static ]; then
     mkdir -p dist/static/app
     echo '<!doctype html><title>editor</title>' > dist/static/index.html
     echo 'fake' > dist/static/app/app.js
+
+    reject_editor() {
+        if bash scripts/package.sh "$RELEASE" > /dev/null 2> "$WORK/editor.err"; then
+            report "package.sh accepted an incompatible editor ($1)"
+        fi
+        grep -Fq "$1" "$WORK/editor.err" || report "the error must name $1"
+        [ ! -f "$ZIP" ] || report "an incompatible editor must not leave a ZIP behind"
+    }
+    reject_editor app/preview.html
+    echo '<!doctype html><title>preview</title>' > dist/static/app/preview.html
+    media=dist/static/app/common/exe_external_media/dist
+    mkdir -p "$media"
+    for file in exe-external-media.manifest.json exe-external-media-{host,child}.min.js; do
+        reject_editor "$file"
+        echo 'changed' > "$media/$file"
+        reject_editor "$file"
+        cp "js/exe_external_media/$file" "$media/$file"
+    done
 fi
 
 # The editor version must be known: with .editor-version hidden, packaging fails
@@ -120,14 +138,16 @@ if [ "$sourcemarkers" -eq 0 ]; then
 fi
 
 # 4) Development-only paths stay out of the distributed plugin.
-for excluded in research scripts docs .github AGENTS.md composer.json codecov.yml tests/js infection.json5 build phpunit.xml tests/phpunit.xml; do
+for excluded in research scripts docs .github AGENTS.md composer.json codecov.yml tests/js infection.json5 build phpunit.xml tests/phpunit.xml \
+        tests/e2e playwright-embed.config.cjs; do
     if [ -e "$PKG/$excluded" ]; then
         report "$excluded must not ship in the release ZIP"
     fi
 done
 
 # 5) Runtime files that must ship.
-for required in README.md LICENSE thirdpartylibs.xml lib.php view.php lang/en/exelearning.php; do
+for required in README.md LICENSE thirdpartylibs.xml lib.php view.php lang/en/exelearning.php \
+        dist/static/app/preview.html dist/static/app/common/exe_external_media/dist/exe-external-media.manifest.json; do
     [ -e "$PKG/$required" ] || report "$required is missing from the release ZIP"
 done
 
@@ -157,6 +177,26 @@ grep -qs "Require all denied" "$PKG/dist/.htaccess" \
 git status --porcelain > "$WORK/tree-after.txt"
 diff -q "$WORK/tree-before.txt" "$WORK/tree-after.txt" > /dev/null \
     || report "package.sh changed the working tree: $(diff "$WORK/tree-before.txt" "$WORK/tree-after.txt" | tr '\n' ' ')"
+
+# 7) A matching editor and plugin can both be from the wrong build. Change the
+# contract only in the unpacked test copy and keep both manifests consistent.
+git -C "$PKG" init -q
+cp .editor-version .distignore Makefile "$PKG/"
+node --input-type=module - "$PKG" <<'NODE'
+import { readFileSync, writeFileSync } from 'node:fs';
+import { artifactHash, MANIFEST_FILE } from './js/exe_external_media/verify.mjs';
+const plugin = process.argv[2] + '/js/exe_external_media/' + MANIFEST_FILE;
+const editor = process.argv[2] + '/dist/static/app/common/exe_external_media/dist/' + MANIFEST_FILE;
+const manifest = JSON.parse(readFileSync(plugin, 'utf8'));
+manifest.libraryVersion += '-unexpected';
+manifest.buildHash = artifactHash(manifest);
+for (const path of [plugin, editor]) writeFileSync(path, JSON.stringify(manifest));
+NODE
+if (cd "$PKG" && bash "$ROOT/scripts/package.sh" "$RELEASE") > /dev/null 2> "$WORK/unexpected.err"; then
+    report "package.sh accepted a different viewer build"
+fi
+grep -q "buildHash is not the build you expected" "$WORK/unexpected.err" \
+    || report "packaging must check the viewer against the approved build hash"
 
 if [ "$fail" -ne 0 ]; then
     echo "Release packaging guard FAILED."

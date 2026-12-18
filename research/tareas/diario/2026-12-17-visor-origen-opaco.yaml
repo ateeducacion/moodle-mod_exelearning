@@ -1,0 +1,20 @@
+fecha: 2026-12-17
+sesion: visor-origen-opaco
+agente: codex
+herramienta_ia:
+  interfaz: codex
+  modelo: gpt-6
+resumen: >-
+  DEC-1-01 queda vinculado al borrador de ATE. Recoge los permisos del marco,
+  la apertura de enlaces desde el visor y la reproducción en el lugar del vídeo.
+acciones:
+  - "Comprobar el modo de producción y la excepción local de desarrollo en player_iframe."
+  - "Verificar con la rúbrica de Weather Lab la detección de datos escapados en el paquete."
+evidencia:
+  - "https://github.com/ateeducacion/moodle-mod_exelearning/pull/1"
+  - "https://github.com/ateeducacion/moodle-mod_exelearning/blob/19a537ed40cef7547e1e7467d6547f6ab19eb0f5/classes/local/ui/player_iframe.php"
+  - "https://github.com/ateeducacion/moodle-mod_exelearning/blob/19a537ed40cef7547e1e7467d6547f6ab19eb0f5/tests/package_test.php"
+  - "https://github.com/ateeducacion/elpx-test-corpus/blob/952df876b53313c8db23c2fe8a13e7734aded752/corpus/valid/all-idevices.elpx"
+relacionados:
+  - DEC-1-01
+pendientes: []

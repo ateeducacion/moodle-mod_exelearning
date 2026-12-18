@@ -113,7 +113,7 @@ types can be configured to report a grade — it is no longer the detection gate
 |----------|--------|--------|-------|
 | 1 | `jsonProperties` JSON `isScorm` | `scan_isscorm_flag()` `package.php:338-343` | trueorfalse, form, map, … |
 | 2 | `htmlView` `isScorm` | `scan_isscorm_flag()` `package.php:338-343` | interactive-video, dragdrop, … (flag may be nested) |
-| 3 | Encrypted `*-DataGame` div | `scan_datagame_isscorm()` `package.php:383-396` → `decrypt_datagame()` `:410-436` | exe-game family; decrypted with JS `unescape()` then XOR key 146 (0x92), mirroring eXeLearning's `decrypt()` (DEC-13-10). Several DataGame divs: max wins. |
+| 3 | Encoded `*-DataGame` div | `scan_datagame_isscorm()` → `decrypt_datagame()` | Rubrics store escaped JSON. Games also apply XOR with key 146 before escaping (DEC-13-10). The highest flag across all matching divs wins. |
 | 4 | GeoGebra `auto-geogebra-scorm` class | `scan_geogebra_scorm_class()` `package.php:359-367` | GeoGebra serialises no `isScorm` JSON; the author opt-in is the CSS class (issue #29; DEC-29-01). Returns 2 when present. |
 
 The regex fallback applies the **same** rule via `idevice_reports_score()`
@@ -153,7 +153,7 @@ stale" warning; the save is never blocked.
 | XXE / external entity | `content.xml` references an external entity or the external DTD | Loaded with `LIBXML_NONET` and **without** `LIBXML_DTDLOAD`/`LIBXML_NOENT`: external DTD never fetched, entities never substituted, no network | `classes/local/package.php:155` |
 | Billion-laughs (entity expansion) | Internal entity subset in the DOCTYPE | Document with internal entities rejected after parse | `classes/local/package.php:178-184` |
 | Zip path traversal during extract | `../` entry names in the archive | Extraction via Moodle's file packer, which normalises entry paths | `package_manager::extract_stored()`; `classes/local/package.php:573-580` |
-| Malicious HTML in `htmlView` | Script/markup in package HTML | Package HTML runs only inside the same-origin **sandboxed** iframe (no top-navigation, no modals); the parser reads `htmlView` text but does not render it server-side | iframe `view.php:569-579`; parser reads text only `classes/local/package.php:288-292` |
+| Malicious HTML in `htmlView` | Script/markup in package HTML | Package HTML runs in a **sandboxed, opaque-origin** iframe (no `allow-same-origin`, no top-navigation, no modals), and each of its documents carries a CSP `sandbox` header for when it is opened outside the frame (`docs/TRACKING.md`, threats 8 and 10); the parser reads `htmlView` text but does not render it server-side | `player_iframe::sandbox_tokens()`, `player_iframe::content_headers()`; parser reads text only `classes/local/package.php:288-292` |
 
 ## See also
 

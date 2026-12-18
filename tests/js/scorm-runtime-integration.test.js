@@ -39,35 +39,29 @@ const runtimeSource = fs.readFileSync(path.resolve('assets/scorm/SCOFunctions.js
 function hostSession(resume = {}) {
     const posts = [];
     const { createScormApi } = loadTracker(path.resolve('js/scorm_tracker.js'));
-    const { api } = createScormApi({
-        cmid: 1,
-        trackurl: '/track.php?id=1',
-        session: 'runtime-integration',
-        sesskey: 'test-sesskey',
-        bindUnload: false,
-        // This suite checks the runtime/tracker contract, not when an attempt starts.
-        awaitInteraction: false,
-        getScoringDocument: () => null,
-        setTimeout: () => 1,
-        clearTimeout: () => {},
-        xhrFactory: () => ({
-            status: 200,
-            responseText: '{"ok":true}',
-            open() {},
-            setRequestHeader() {},
-            abort() {},
-            send(body) { posts.push(JSON.parse(body)); },
-        }),
-        ...resume,
-    });
-    const finish = vi.spyOn(api, 'LMSFinish');
+    let state;
+    const finish = vi.fn();
     return {
-        api,
         posts,
         finish,
         page() {
-            const parent = { API: api };
+            const parent = {
+                get API() { throw new Error('SecurityError'); },
+                get API_1484_11() { throw new Error('SecurityError'); },
+            };
             parent.parent = parent;
+            const { api } = createScormApi({
+                ...(state ? { state } : resume),
+                keep(value) { state = JSON.parse(JSON.stringify(value)); },
+                // This suite exercises the runtime contract after an attempt starts.
+                awaitInteraction: false,
+                getScoringDocument: () => null,
+                setTimeout: () => 1,
+                clearTimeout: () => {},
+                transport(payload) { posts.push(JSON.parse(JSON.stringify(payload))); },
+            });
+            const end = api.LMSFinish;
+            api.LMSFinish = () => { finish(); return end(); };
             const child = {
                 parent,
                 top: parent,
@@ -75,6 +69,7 @@ function hostSession(resume = {}) {
                 addEventListener: vi.fn(),
                 document: { addEventListener: vi.fn() },
             };
+            child.API = api;
             child.window = child;
             const context = vm.createContext(child);
             vm.runInContext(wrapperSource, context);
@@ -103,6 +98,17 @@ function report(page, id, score, completed) {
 }
 
 describe('vendored SCORM runtime → plugin tracker', () => {
+    it('reports through the local bridge transport without accessing an opaque parent', () => {
+        const host = hostSession();
+        const page = host.page();
+        register(page, 'secure-item');
+        expect(page.exeScorm12.session.open({ ownsLifecycle: false })).toBe(true);
+        report(page, 'secure-item', 75, true);
+        expect(host.posts.at(-1).itemscores['secure-item'].scorepct).toBe(75);
+        expect(host.posts.at(-1).cmi['cmi.core.score.raw']).toBe('75');
+        expect(host.finish).not.toHaveBeenCalled();
+    });
+
     it('opens an untouched activity without manufacturing an item or overall score', () => {
         const host = hostSession();
         const page = host.page();

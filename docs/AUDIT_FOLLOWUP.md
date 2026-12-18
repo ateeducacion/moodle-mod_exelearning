@@ -61,7 +61,7 @@ No functional code was changed: the audit surfaced no clear incoherence to fix.
 | Item | Status | Reference |
 |---|---|---|
 | Serve-time package transform (removes HTML injection at extraction — report's "debt #1"). | Proposed, deferred (not small/safe). | [[DEC-34-02]] / [[DEC-36-01]] |
-| `.elpx` client-side JS sandboxing hardening (RIE-001). | Documented roadmap, intentionally not implemented. | [[DEC-0-16]] |
+| `.elpx` client-side JS sandboxing hardening (RIE-001). | **Done**: the package runs in an opaque-origin frame. | `docs/TRACKING.md` (threats 8 and 10) |
 | Embedded-editor `postMessage` origin: `editorOrigin` falls back to `'*'`. | Hardening opportunity, low risk (same-origin pluginfile). | `docs/EMBEDDED_EDITOR.md` |
 | Promote `MATURITY_BETA` → `MATURITY_STABLE`. | **Done** (PR #77 / [[DEC-77-01]]); the checklist is retained as the STABLE re-release gate. | `docs/RELEASE_CHECKLIST.md` |
 
@@ -71,7 +71,7 @@ No functional code was changed: the audit surfaced no clear incoherence to fix.
 |---|---|---|---|
 | Teacher expectation of a grade when `gradeenabled = 0`. | `lib.php:66-67` (`ASSESSMENT` static); [[DEC-13-07]]. | Documented in `docs/GRADEBOOK.md` + [[DEC-37-01]]; no code change. | `tests/` mod_form / grade-disabled behavior (existing). |
 | Package HTML injection coupled to eXe internals (`inject_scorm_loader`, teacher-mode hider). | `scorm_injector::inject()` + `idevice_patch::patch()`; the teacher-mode hider was retired in favour of the package's own `?exe-teacher=1` parameter (`view.php`); [[DEC-36-01]]. | Migrate to serve-time transform when prioritised ([[DEC-34-02]]); keep workaround for legacy `.elpx`. | Backup/restore + view rendering tests (existing). |
-| `.elpx` runs untrusted JS same-origin in an iframe. | `view.php` iframe `sandbox` (no `allow-top-navigation`, no `allow-modals`); AN-008. | Tier-1/Tier-2 hardening roadmap ([[DEC-0-16]]). | n/a (documented roadmap). |
+| `.elpx` runs untrusted JS in an iframe. | `view.php` iframe `sandbox` without `allow-same-origin` (opaque origin; no `allow-top-navigation`, no `allow-modals`), a CSP `sandbox` on every package document, a scoped grant for its files; `docs/TRACKING.md`, "Residual risk". | None — mitigated; the residual risk is the grant in the frame's URL. | `tests/player_iframe_test.php`, `tests/content_grant_test.php`. |
 | External DTD declaration in packages could be an XXE vector. | `package.php` `load_dom()` (`LIBXML_NONET`, no `DTDLOAD`/`NOENT`, internal-entity rejection); [[DEC-26-01]]. | None — mitigated; documented in `docs/ELPX_PACKAGE.md`. | Parser unit tests (existing, 22 cases). |
 | Client tampering with grades via tracking payload. | `track::ingest()` recompute + objectid filter + clamp; [[DEC-6-01]]. | None — mitigated; documented in `docs/TRACKING.md`. | Tracking/external unit tests (existing). |
 

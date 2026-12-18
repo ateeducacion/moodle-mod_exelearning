@@ -18,12 +18,12 @@ truth:
 - `get_bundled_dir()` returns the fixed `dist/static` path (unit tests may
   override it via `$CFG->mod_exelearning_bundled_editor_dir`, honoured only
   under PHPUnit, because CI checkouts carry no bundle).
-- A directory is usable only if it passes `validate_editor_dir()` — `index.html`
-  exists and is readable, plus at least one of `app`, `libs`, `files`
-  (`EXPECTED_ASSET_DIRS`).
-- `is_available()` / `get_editor_dir()` / `get_index_source()` expose the
-  validated bundle; each returns false/null when it is absent or invalid, and
-  the plugin degrades cleanly (no edit button, editor endpoints answer 404).
+- `validate_editor_dir()` requires a readable, nonempty `index.html`, the local
+  preview page `app/preview.html` and the viewer manifest. The packager also
+  checks the manifest and both bundles against the plugin's verified copies.
+- If the editor is missing or incompatible, `is_available()` returns false.
+  Moodle hides the edit button, explains the issue in the module settings and
+  refuses direct requests. Existing activities and file uploads remain available.
 
 `lib.php` exposes thin wrappers used across the codebase:
 `exelearning_get_embedded_editor_index_source()`,
@@ -38,11 +38,11 @@ Where the bundle comes from:
   `thirdpartylibs.xml`. The release workflow builds the editor from the tag
   matching the plugin release (DEC-78-01), so a given plugin version always ships
   one known editor build.
-- **Source checkouts** contain no `dist/static/`; run `make build-editor` to
-  compile it locally. Until then embedded editing is simply unavailable.
+- **Source checkouts** contain no `dist/static/`. Build the [matching editor](preview-serving-contract.md)
+  before testing the editor or assembling a ZIP.
 - **Moodle Playground** deploys the editor at blueprint level: `blueprint.json`
   fetches the pinned release asset and unpacks it into `dist/static/` while the
-  site boots. The production PHP code is unaware of this.
+  site boots. It follows the same compatibility and isolation checks.
 
 A leftover `moodledata/mod_exelearning/embedded_editor/` directory from the
 removed installer era is obsolete and ignored; upgrading cleans the installer's
@@ -62,8 +62,7 @@ and the required post-installation check.
 unticked by default, so the unset config and the unticked box both mean
 "editing on"). `exelearning_embedded_editor_enabled()` combines the toggle with bundle
 validation, so the edit button, `editor/static.php` and the create-from-scratch
-CTA all react to it; `editor/index.php` and `editor/save.php` additionally
-refuse direct requests via `exelearning_require_embedded_editor_enabled()`.
+CTA all react to it. `editor/index.php` and `editor/save.php` also enforce the gate.
 Uploading and serving `.elpx` packages is unaffected — the plugin degrades to a
 pure player.
 
@@ -71,12 +70,12 @@ pure player.
 
 The editor bootstrap page is `editor/index.php`. Access requires
 `require_login()` + `context_module` + `require_capability('moodle/course:manageactivities')`
-+ `require_sesskey()` — teachers only (`editor/index.php:79-82`). It reads the
++ `require_sesskey()` — teachers only. It reads the
 active editor `index.html` (resolver), injects a `<base>` tag pointing at
 `editor/static.php/<cmid>` and a Moodle config script, swallows 404s on
 missing `.css`/`idevices` resources, and appends the bridge script
-`js/moodle_exe_bridge.js` (`editor/index.php:98-337`). The response sets
-`X-Frame-Options: SAMEORIGIN` (`:344`). The bridge is a plain script for the
+`js/moodle_exe_bridge.js`. The response sets
+`X-Frame-Options: SAMEORIGIN` and `Referrer-Policy: strict-origin`. The bridge is a plain script for the
 editor iframe, not an AMD module, so it must stay out of `amd/`: Moodle bundles
 every `amd/build` file into the RequireJS bundle of every page, and a file without
 `define()` corrupts that bundle (`tests/amd_modules_test.php` guards this).
@@ -86,28 +85,11 @@ The client-side overlay is `amd/src/editor_modal.js`. A delegated click on a
 full-screen overlay containing an `<iframe>` whose `src` is the editor URL
 (`open()` `:643-715`).
 
-### Service worker
+### Local draft preview
 
-The static editor renders its preview through a `preview-sw.js` service worker,
-registered from `editor/static.php/<cmid>/preview-sw.js` with the scope
-`editor/static.php/<cmid>/viewer/`. The scope sits under the script's own path, so
-no `Service-Worker-Allowed` header is needed and `editor/static.php` does not send
-one.
-
-`editor/index.php` does not wrap `navigator.serviceWorker.register`. Earlier
-versions blocked the registration, which forced the editor's `blob:` preview
-fallback everywhere. That fallback is degraded: the inlined theme CSS keeps relative
-`url(...)` references that cannot resolve from a `blob:` URL, so theme icons are
-missing (exelearning/exelearning issue 2476). The editor's
-`registerPreviewServiceWorker()` already catches a failed registration, logs
-`[Preview SW] Registration failed` with the browser's error and falls back to
-`blob:`; no other editor code calls `register()` outside the standalone PWA mode.
-
-A failed registration is expected where the worker script never reaches Moodle.
-Browsers fetch a service worker script without passing it through any existing
-service worker, so in moodle-playground (whose Moodle runs inside its own service
-worker) the request goes to the static host and 404s; the preview there uses the
-`blob:` fallback.
+The editor [previews unsaved changes in the browser](preview-serving-contract.md).
+Moodle supplies the project and the authenticated save URL. It leaves service
+worker registration and the isolated frame's resources to the editor.
 
 ### UI language
 

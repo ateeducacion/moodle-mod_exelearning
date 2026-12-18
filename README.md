@@ -5,7 +5,7 @@
 
 <a href="https://moodle-playground.com/?blueprint-url=https://raw.githubusercontent.com/exelearning/moodle-mod_exelearning/main/blueprint.json"><img src="https://raw.githubusercontent.com/ateeducacion/action-moodle-playground-pr-preview/refs/heads/main/assets/playground-preview-button.svg" alt="Preview in Moodle Playground" width="224"></a>
 
-> ℹ️ The eXeLearning editor is fetched from the shared release and unpacked into the plugin when the playground boots, so the first load may take a few extra seconds. ELPX upload, viewer and preview work normally.
+> ℹ️ Playground can demonstrate module setup and uploads. Editing requires a compatible static editor. If the demo cannot serve an opaque frame, the viewer shows a notice. Test playback and grading in an installed Moodle site.
 
 > **Activity-type Moodle module to create, edit and grade eXeLearning packages
 > (`.elpx`) directly in Moodle, preserving eXeLearning's native navigation and
@@ -158,6 +158,55 @@ editor remains):
 * **Styles**: upload eXeLearning style packages (`.zip`), list and
   enable/disable the uploaded and built-in styles, and optionally block users
   from importing styles bundled inside an `.elpx` — all on this page.
+* **Package isolation** (always on; no administration setting turns it off): the
+  eXeLearning package runs in a sandboxed, **opaque-origin** iframe so its JavaScript
+  cannot read or modify the surrounding Moodle page, its cookies or the session; SCORM
+  scoring is relayed to Moodle over a validated `postMessage` bridge, and the package
+  is served by `content.php` with a grant in the URL so its assets load without the
+  session cookie, which a frame without an origin cannot rely on and `content.php`
+  ignores. Its Content-Security-Policy names the package's own files, not the site.
+  The grant opens that one
+  activity's package, read-only, until the viewer logs out of that session and for at
+  most two hours — never the `sesskey`, and not the viewer's site-wide file key. Where
+  the frame cannot render (a guest or a visitor who is not logged in, who cannot redeem
+  a grant; a host that cannot serve an opaque iframe), a notice is shown instead of
+  falling back to a same-origin frame. This also applies to the Playground.
+  See
+  [DEC-1-01](./research/decisiones/adr/DEC-1-01-visor-de-origen-opaco-con-concesion-de-contenido-por-sesion.md) and
+  the limits listed in [docs/TRACKING.md](./docs/TRACKING.md#residual-risk).
+
+### External embeds (YouTube/Vimeo/PDF) in Secure mode
+
+The package runs in an opaque sandbox. The activity page can play supported
+videos without granting the package access to Moodle.
+
+- The child script shows the provider name and a **Play** button in the lesson.
+  The managed player contacts the provider only after a click.
+- The activity validates the provider and video ID, then plays the video in the
+  original spot. It stays there on scroll, resize and fullscreen. Some providers
+  require another click to begin playback.
+- The Interactive Video iDevice keeps a separate player panel so the learner can
+  answer its questions while watching. Playback and scoring use separate channels.
+- The *External embed policy* controls the allowed providers. The default allows
+  YouTube, Vimeo, Dailymotion and EducaMadrid. Other embeds and PDFs have a link
+  fallback.
+
+Both halves in `js/exe_external_media/` come from
+[eXeLearning 28b2b7c6d](https://github.com/ateeducacion/exelearning/tree/28b2b7c6db156def05b2a332ca3e8abfdec2ed5c).
+Run `bun install --frozen-lockfile` and `bun run bundle:external-media` there and
+compare `public/app/common/exe_external_media/dist/` with the plugin directory.
+The activity page calls `exeExternalMediaHost.attach(frame, options)` once
+with the activity frame, panel, display policy and labels. Opening the editor
+calls `close()` on that handle, preserving the frame and its media channel.
+The package cannot open windows directly. The viewer checks focus
+and user activation before opening a web link in a new tab without an opener.
+The SCORM bridge uses its own channel.
+
+CI and packaging use `make verify-player` to check the vendored bytes against
+the reviewed core build. Vitest checks how the activity starts the bundle
+(`npm run test:js`). Playwright runs the shipped bundles in Chromium, Firefox
+and WebKit with a fixture resembling the Moodle activity page
+(`npm run test:e2e:embed`).
 
 ## The embedded editor is a release artifact
 
@@ -170,12 +219,17 @@ reviewed release package, and a given plugin version always ships one known
 editor build (pinned to the matching editor tag,
 [DEC-78-01](./research/decisiones/adr/DEC-78-01-fijar-editor-tag-en-release.md)).
 
-Administrators cannot update the editor independently: updating the editor means
-installing the next plugin release. When the bundle is absent (a source checkout)
-or invalid, the plugin degrades cleanly — the "Edit with eXeLearning" button is
-not offered and the editor endpoints answer 404. A leftover
-`moodledata/mod_exelearning/embedded_editor/` directory from older plugin
-versions is obsolete and ignored; it can be deleted manually at any time.
+Install the complete release ZIP to update both the plugin and its editor.
+When the bundle is missing or lacks isolated preview support, Moodle hides
+the edit button and shows a notice in the module settings. Uploading and
+playing saved activities remain available. A leftover
+`moodledata/mod_exelearning/embedded_editor/` from the old installer is ignored.
+
+When upgrading from a development build, **replace the whole plugin directory**
+and run Moodle's normal upgrade. Overlay copies can leave retired PHP routes
+accessible. After upgrading, site administrators may remove the old draft
+cache at `$CFG->tempdir/mod_exelearning/preview-snapshots/`. Saved packages,
+attempts and grades live elsewhere.
 
 The bundle is served only through `editor/static.php` (login and
 `moodle/course:manageactivities`), which never serves the editor's entry page:
@@ -223,9 +277,13 @@ attempts, and delete attempts from the teacher report (the grade is
 recalculated). Completion can require a passing grade (SCORM-style, see
 [DEC-0-10](./research/decisiones/adr/DEC-0-10-finalizacion-estilo-scorm.md)).
 
-Grading runtime uses a SCORM 1.2 bridge: a small `window.API` shim installed by
-`view.php` accepts `LMSSetValue` calls from the iDevice's bundled pipwerks
-wrapper and forwards them to `track.php`, which calls Moodle's `grade_update()`.
+Grading runtime uses a SCORM 1.2 bridge
+([DEC-1-01](./research/decisiones/adr/DEC-1-01-visor-de-origen-opaco-con-concesion-de-contenido-por-sesion.md)).
+The package runs in an opaque-origin sandboxed iframe served by `content.php` with a
+grant of its own (so its assets load without the session cookie): a `window.API` lives _inside_ the
+iframe and posts buffered scores to the Moodle page over a validated `postMessage`
+channel; the page (which holds the `sesskey`) forwards them to `track.php`, which calls
+Moodle's `grade_update()`.
 That bridge, plus the mobile web service below, is the whole tracking surface: an
 xAPI ingestion channel shipped in v4.0.2 and was removed again in
 [DEC-122-01](./research/decisiones/adr/DEC-122-01-retirada-canal-ingesta-xapi.md).
