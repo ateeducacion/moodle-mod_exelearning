@@ -22,9 +22,10 @@ API to serve this content. It needs no separate PHP content delivery library.
 1. Build the matching eXeLearning static editor first. The first core change
    selecting local opaque previews for embedded static editors was
    [e71f09c37](https://github.com/ateeducacion/exelearning/commit/e71f09c37d44b4652c11e39424a84b22b7606af0).
-   This integration also requires the viewer bundled in this branch, including
-   the `viewer-lifecycle-v1` capability. The exact build is recorded in
-   [the manifest](../js/exe_external_media/exe-external-media.manifest.json).
+   Use a complete editor build that includes the static preview and its
+   service worker changes. The [player source](../README.md) identifies only
+   the shared media runtime. Its [manifest](../js/exe_external_media/exe-external-media.manifest.json)
+   records the exact build, including the `viewer-lifecycle-v1` capability.
 2. For development, set `EXELEARNING_EDITOR_REPO_URL`, `EXELEARNING_EDITOR_REF`
    and `EXELEARNING_EDITOR_REF_TYPE=branch` for the matching core branch before
    `make build-editor`. Overrides still work, subject to the same guard.
@@ -32,9 +33,10 @@ API to serve this content. It needs no separate PHP content delivery library.
    editing, including in the Playground while it pins that version.
 3. Wait for a compatible numbered editor release before preparing the Moodle
    release. Update `.editor-version` and the blueprint together via the normal
-   release preparation PR. CI verifies the plugin's viewer against its pinned
-   build hash. Packaging requires the local preview page and byte-for-byte
-   matches of the editor's manifest, host and child with that verified set.
+   release preparation PR. CI and packaging run `make verify-player` against
+   the build hash pinned in `Makefile`. Packaging also requires the local preview
+   page and byte-for-byte matches of the editor's manifest, host and child with
+   that verified set.
    There is no runtime download or build step for administrators.
 4. Replace the whole module directory and run Moodle's upgrade. For a test
    deployment that used the retired ZIP prototype, check that

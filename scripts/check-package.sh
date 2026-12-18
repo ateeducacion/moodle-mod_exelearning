@@ -178,6 +178,26 @@ git status --porcelain > "$WORK/tree-after.txt"
 diff -q "$WORK/tree-before.txt" "$WORK/tree-after.txt" > /dev/null \
     || report "package.sh changed the working tree: $(diff "$WORK/tree-before.txt" "$WORK/tree-after.txt" | tr '\n' ' ')"
 
+# 7) A matching editor and plugin can both be from the wrong build. Change the
+# contract only in the unpacked test copy and keep both manifests consistent.
+git -C "$PKG" init -q
+cp .editor-version .distignore Makefile "$PKG/"
+node --input-type=module - "$PKG" <<'NODE'
+import { readFileSync, writeFileSync } from 'node:fs';
+import { artifactHash, MANIFEST_FILE } from './js/exe_external_media/verify.mjs';
+const plugin = process.argv[2] + '/js/exe_external_media/' + MANIFEST_FILE;
+const editor = process.argv[2] + '/dist/static/app/common/exe_external_media/dist/' + MANIFEST_FILE;
+const manifest = JSON.parse(readFileSync(plugin, 'utf8'));
+manifest.libraryVersion += '-unexpected';
+manifest.buildHash = artifactHash(manifest);
+for (const path of [plugin, editor]) writeFileSync(path, JSON.stringify(manifest));
+NODE
+if (cd "$PKG" && bash "$ROOT/scripts/package.sh" "$RELEASE") > /dev/null 2> "$WORK/unexpected.err"; then
+    report "package.sh accepted a different viewer build"
+fi
+grep -q "buildHash is not the build you expected" "$WORK/unexpected.err" \
+    || report "packaging must check the viewer against the approved build hash"
+
 if [ "$fail" -ne 0 ]; then
     echo "Release packaging guard FAILED."
     exit 1

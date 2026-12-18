@@ -413,9 +413,11 @@ This produces `mod_exelearning-<RELEASE>.zip` with everything under a top-level
 `exelearning/` folder (the Moodle install directory for component
 `mod_exelearning`).
 
-Packaging (`scripts/package.sh`) uses **only `git`** &mdash; no `zip`, `rsync`,
-`python` or `php` &mdash; so it also works in Git Bash on Windows. It stages the
-working tree (including the built editor under `dist/static/`, which is
+Packaging (`scripts/package.sh`) requires Bash, Make, Git and Node.js.
+CI and the packager both run `make verify-player`. Update the build hash in
+`Makefile` when copying a reviewed player from core. This check uses Node.js
+built-ins and requires no npm install. The packager stages the working tree
+(including the built editor under `dist/static/`, which is
 `.gitignore`d) into a throwaway index and emits the ZIP via
 `git archive --format=zip`. Temporary git objects are written to a scratch
 store, so your real `.git` is left untouched and the working tree is never

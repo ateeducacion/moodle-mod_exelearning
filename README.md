@@ -202,10 +202,11 @@ The package cannot open windows directly. The viewer checks focus
 and user activation before opening a web link in a new tab without an opener.
 The SCORM bridge uses its own channel.
 
-This plugin verifies the vendored bytes
-(`node js/exe_external_media/verify.mjs js/exe_external_media`), unit-tests how the
-activity page starts the bundle (`npm run test:js` — Vitest), and runs the shipped bundles in Chromium, Firefox and WebKit against a page laid
-out like the activity page (`npm run test:e2e:embed` — Playwright, no Moodle needed).
+CI and packaging use `make verify-player` to check the vendored bytes against
+the reviewed core build. Vitest checks how the activity starts the bundle
+(`npm run test:js`). Playwright runs the shipped bundles in Chromium, Firefox
+and WebKit with a fixture resembling the Moodle activity page
+(`npm run test:e2e:embed`).
 
 ## The embedded editor is a release artifact
 

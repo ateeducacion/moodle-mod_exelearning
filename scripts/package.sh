@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 #
-# Build a distributable ZIP for the mod_exelearning Moodle plugin using ONLY git.
+# Build a distributable ZIP for the mod_exelearning Moodle plugin.
 #
-# `git archive --format=zip` writes ZIPs natively, so this needs no zip, rsync,
-# python or php -- only git, which is guaranteed wherever the repo is cloned
-# (including Git Bash on Windows). The built editor under dist/static/ is
-# .gitignore'd (untracked), so it is staged into a throwaway index first.
+# Make and Node.js verify the viewer. Git stages the untracked editor in a
+# throwaway index and writes the ZIP with git archive.
 #
 # Usage: bash scripts/package.sh <RELEASE> [<PLUGIN_NAME>]
 #
@@ -54,8 +52,9 @@ editor_fail() {
     || editor_fail "dist/static/index.html is missing, empty or unreadable."
 [ -s dist/static/app/preview.html ] && [ -r dist/static/app/preview.html ] \
     || editor_fail "This editor has no local isolated preview (app/preview.html)."
-# The plugin's pair and manifest are verified against the pinned core build in
-# CI. Require the exact same bytes in the editor, without running artifact code.
+# Verify the plugin's copy with its own checker, then compare the downloaded
+# editor as data. Never execute scripts from the editor during packaging.
+make verify-player
 for file in exe-external-media.manifest.json exe-external-media-{host,child}.min.js; do
     cmp -s "js/exe_external_media/$file" "dist/static/app/common/exe_external_media/dist/$file" \
         || editor_fail "Incompatible editor viewer ($file). Build the editor from the matching core release."

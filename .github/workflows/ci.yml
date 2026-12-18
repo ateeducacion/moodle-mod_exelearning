@@ -306,20 +306,7 @@ jobs:
         run: npm ci
 
       - name: Verify the vendored external-media artifact
-        # eXeLearning core is canonical: this repo holds the BYTES and
-        # verifies them against the manifest core published, rather than a copy of the
-        # logic that could drift. --build-hash makes it a PROVENANCE check and not merely
-        # an integrity one: without it a locally rebuilt-and-resigned copy would pass.
-        #
-        # If this fails, a vendored file was edited here. Fix it in eXeLearning core and
-        # re-vendor; a local patch is invisible upstream and is overwritten next time.
-        run: |
-          # The expected hash is PINNED HERE, deliberately, and not read from the vendored
-          # manifest. A hash taken from the copy under test cannot say anything about that
-          # copy: file, digest and buildHash can all be rewritten together, and a check that
-          # trusted them would pass a consistent forgery. This line is the out-of-band half.
-          # Bump it in the same commit that re-vendors the artifact.
-          node js/exe_external_media/verify.mjs js/exe_external_media --build-hash "f5ef2402d8616d6a0dd65e2e4caa2f9f92f3ae14813d34eddd805e97568a466e"
+        run: make verify-player
 
       - name: JS unit tests with coverage
         run: npx vitest run --coverage --reporter=default --reporter=junit --outputFile=junit-js.xml
