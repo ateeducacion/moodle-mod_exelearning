@@ -37,10 +37,12 @@ The frame keeps the permissions documented in [TRACKING](TRACKING.md).
    Non-evaluable records and empty score fields do not create per-item grades.
 4. Nothing is sent until the learner interacts with an iDevice and a score is then
    written on that page, so the load-time 0 seeds never create an attempt. From then
-   on, the shim passes complete buffers to the parent. Explicit commits request a
-   save immediately. Otherwise critical writes trigger a 500 ms autocommit. The
-   relay starts large scored writes earlier, saves pending data when hidden and
-   checks the response before reporting a recorded result. See
+   on, the shim passes complete buffers to the parent. An explicit commit after
+   a write requests an immediate save. Without a new write, `LMSCommit`
+   sends nothing. The relay retries failed saves. Critical writes trigger a
+   500 ms autocommit. The relay starts large scored writes earlier, saves
+   pending data when hidden and checks the response before reporting a
+   recorded result. See
    [ordering, confirmation and retry limits](TRACKING.md#the-bridge).
 5. `track.php` checks login, activity permissions and the session key from
    the JSON body. Under the Moodle session lock, `tracking_endpoint::commit()`

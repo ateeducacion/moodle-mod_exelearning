@@ -317,9 +317,9 @@
             retries = RETRIES;
         }
 
-        function requestBody() {
-            var data = JSON.parse(pending);
-            data.sequence = sequence;
+        function requestBody(body, order) {
+            var data = JSON.parse(body);
+            data.sequence = order;
             return JSON.stringify(data);
         }
 
@@ -347,7 +347,7 @@
                 noticeTimer = win.setTimeout(function () { tell('saving'); }, 3000);
             }
             var answered;
-            try { answered = post(requestBody(), outcome); } catch (e) { answered = Promise.resolve('failed'); }
+            try { answered = post(requestBody(body, sentSequence), outcome); } catch (e) { answered = Promise.resolve('failed'); }
             answered.then(function (result) {
                 saving = false;
                 if (noticeTimer) { win.clearTimeout(noticeTimer); noticeTimer = null; }
@@ -444,7 +444,7 @@
         function flushBeacon() {
             queueHeld();
             if (!pending) { return; }
-            var body = requestBody();
+            var body = requestBody(pending, sequence);
             try {
                 var blob = new Blob([body], { type: 'application/json' });
                 if (beacon && blob.size <= BEACON_LIMIT && beacon(trackurl, blob)) { return; }
@@ -499,10 +499,12 @@
                 held = body;
                 // Large buffers cannot rely on a beacon. Give a burst of writes
                 // one turn to settle, then start a normal save while still active.
-                // A UTF-16 code unit needs at most three bytes when encoded as UTF-8.
+                // A UTF-16 code unit takes at most three UTF-8 bytes. Leave room
+                // for the next sequence field before measuring the exact request.
                 var raw = data.cmi['cmi.core.score.raw'] ?? data.cmi['cmi.score.raw'];
                 if (raw != null && raw !== '' && !largeTimer && !saving && body !== settled && body !== pending
-                        && body.length > BEACON_LIMIT / 3 && new Blob([body]).size > BEACON_LIMIT) {
+                        && body.length > BEACON_LIMIT / 4
+                        && new Blob([requestBody(body, sequence + 1)]).size > BEACON_LIMIT) {
                     largeTimer = win.setTimeout(function () {
                         largeTimer = null;
                         if (held) { save(); }

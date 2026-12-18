@@ -857,6 +857,26 @@ describe('relay createRelay (message handling)', () => {
             expect(fetchCalls).toHaveLength(1);
         });
 
+        it.each([0, 1])('counts the sequence in a held request at 60 KiB plus %i byte', async extra => {
+            const cmi = { 'cmi.core.score.raw': '90', 'cmi.suspend_data': '' };
+            const probe = setup();
+            probe.track('90', { cmi });
+            const overhead = new Blob([probe.fetchCalls[0].opts.body]).size;
+            const size = 60 * 1024 + extra;
+            cmi['cmi.suspend_data'] = 'x'.repeat(size - overhead);
+
+            const { track, timers, fetchCalls, r, beaconCalls, settle } = setup();
+            track('90', { action: 'hold', cmi });
+            expect(timers).toHaveLength(extra);
+            if (extra) {
+                timers[0].fn();
+                expect(new Blob([fetchCalls[0].opts.body]).size).toBe(size);
+                await settle();
+            }
+            r.flushBeacon();
+            expect(beaconCalls.map(call => call.blob.size)).toEqual(extra ? [] : [size]);
+        });
+
         it('sends the latest oversized answer promptly, coalescing a burst and a subsequent commit', async () => {
             const { track, timers, fetchCalls, settle } = setup();
             const cmi = { 'cmi.suspend_data': 'á'.repeat(35 * 1024) };

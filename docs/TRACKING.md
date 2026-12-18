@@ -95,8 +95,9 @@ own files. Two scripts stand between the iDevices and the endpoint.
   and reports only the latest result to the frame.
 - **Timing.** The shim forwards each write as a `hold` once an attempt has
   started. The relay normally waits for `LMSCommit`, `LMSFinish` or the 500 ms
-  autocommit. A scored buffer over 60 KiB gets an earlier ordinary save after
-  the current burst of writes because it exceeds the relay's beacon limit.
+  autocommit. If a scored request exceeds the 60 KiB beacon limit, the relay
+  starts an ordinary save at the end of the current burst of writes. It counts
+  UTF-8 bytes including the sequence number.
   Hiding the Moodle page starts a save of pending or held data. On `pagehide`
   a beacon can also carry the latest unconfirmed result. If it is too large
   or the browser declines it, a synchronous request is a last resort that the
@@ -118,15 +119,17 @@ own files. Two scripts stand between the iDevices and the endpoint.
   | --- | --- |
   | Handoff | `LMSCommit` synchronously returns `"true"` when the transport accepts the buffer. |
   | Recorded | A successful HTTP response includes a positive integer `attempt`, a boolean `ok` and no error. |
-  | Published | A recorded result with `ok: true`. With `ok: false`, the gradebook declined the recorded grade. |
+  | Overall grade | When Moodle updates the overall grade, `ok` reports whether `grade_update()` succeeded. |
+  | Per-iDevice grades | The response does not report individual `grade_update()` results. A recorded attempt alone cannot confirm publication of every grade. |
 
   Preview and no-op responses never confirm a grade. Moodle can return HTTP
   200 for a session error, so the relay checks the response body. A failed
   recording sets `LMSGetLastError` to 101. The next recorded result clears it.
 - **Learner feedback.** A save taking over three seconds shows a pending
   notice. An unanswered request times out after 30 seconds. Each new result
-  gets three automatic retries five seconds apart. A new connection or an
-  explicit commit can retry sooner. After failure the accessible notice
+  gets three automatic retries five seconds apart. Reconnecting or committing
+  a new write can retry sooner. Calling `LMSCommit` with no new write leaves
+  the pending result with the relay. After failure the accessible notice
   (`#exelearning-unsaved`, also in fullscreen) offers a retry and reports its
   outcome. An attempt limit or deletion instead shows the reason immediately.
   Keep the viewer open during a connection outage. Closing the page before
@@ -310,15 +313,14 @@ guest); anything else, including a Moodle error answered with HTTP 200, is sent 
 a few times while the learner stays on that page. The times of answers come from the
 learner's device, so none is taken as later than the server's own clock.
 
-Requests carry no order the server could check. Each iDevice result is kept by its
-`answeredat`, but the rest of a commit (the attempt's status, its CMI data, the
-resume state) is the last one processed, and activity completion follows that status.
-A commit processed after a newer one of the same viewer (an aborted request the server
-still ran, a save overtaken by the beacon sent on leaving) puts those back: measured, a
-passed attempt went back to `incomplete` with the older `cmi.suspend_data`, while its
-grade stayed at the newer results. A page report likewise.
+Within one web view, the server uses the sequence in each score request while
+the [session receipt](#the-bridge) survives. A delayed request cannot overwrite a
+newer acknowledged result from that view. Page reports use a separate queue.
+Across views or after receipt expiry, each iDevice result is kept by its
+`answeredat`, but the last commit processed determines the attempt's status,
+CMI data and resume state. Activity completion follows that status.
 
-Two viewers on the same attempt do the same without any delay. A commit from the
+Two viewers can continue the same attempt. A commit from the
 viewer loaded earlier, processed after the other one finished the attempt, puts back
 its status and its resume state: measured, activity completion went from 1 to 0 while
 the grades stayed, until the learner finished the attempt again. When every page load
