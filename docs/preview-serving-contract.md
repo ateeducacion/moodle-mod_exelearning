@@ -22,7 +22,7 @@ API to serve this content. It needs no separate PHP content delivery library.
 1. Build the matching eXeLearning static editor first. The first core change
    selecting local opaque previews for embedded static editors was
    [e71f09c37](https://github.com/ateeducacion/exelearning/commit/e71f09c37d44b4652c11e39424a84b22b7606af0).
-   Use the complete editor at [cdabf9886](https://github.com/ateeducacion/exelearning/commit/cdabf98868e1b1abc38a553f9e93d0715f7907c1)
+   Use the complete editor at [361ccd93a](https://github.com/ateeducacion/exelearning/commit/361ccd93af0b7d401f497824f0a69056e40b8026)
    or a release containing those changes. The [player source](../README.md) identifies only
    the shared media runtime. Its [manifest](../js/exe_external_media/exe-external-media.manifest.json)
    records the exact build, including the `viewer-lifecycle-v1` capability.
