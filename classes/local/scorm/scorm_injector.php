@@ -36,13 +36,9 @@ final class scorm_injector {
      * Injects the SCORM client script tags into the <head> of index.html and all
      * html/<slug>.html pages of the extracted package.
      *
-     * Two independent, idempotent blocks are injected:
-     *  - The bridge client (libs/scorm_tracker.js + libs/exe_scorm_bridge.js) at the
-     *    TOP of <head>, so its in-memory storage polyfill and local window.API are in
-     *    place before any package script runs. It self-activates only in the secure
-     *    opaque-origin iframe mode and is dormant otherwise.
-     *  - The pipwerks SCORM wrapper (libs/SCORM_API_wrapper.js + libs/SCOFunctions.js)
-     *    plus an init kick, just before </head>, used by both iframe modes.
+     * The external media client and SCORM bridge load before package scripts.
+     * The SCORM wrapper and session bootstrap go at the end of the head.
+     * Separate markers prevent duplicate blocks when a page is processed again.
      *
      * @param int $contextid
      * @param int $revision
