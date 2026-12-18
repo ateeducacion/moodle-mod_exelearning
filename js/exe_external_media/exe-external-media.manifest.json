@@ -8,14 +8,14 @@
     "files": {
         "child": {
             "path": "exe-external-media-child.min.js",
-            "sha256": "a1409fe3250255ee86b95333adb5d51bf536bfc640310394efd412a978655221",
-            "bytes": 19141
+            "sha256": "47ffdde5ff2d6333e921103d9cf9ad031712d16eeb147e0a223d122308816177",
+            "bytes": 19160
         },
         "host": {
             "path": "exe-external-media-host.min.js",
-            "sha256": "8c7371689eaa57355e92dd6ae006a187bb86a9b958755ed573a1255d56117fa3",
-            "bytes": 25096
+            "sha256": "67f47f5d932a812088a23d6a01f895d6c5542c847f57756efbaee201a697a758",
+            "bytes": 25283
         }
     },
-    "buildHash": "f5ef2402d8616d6a0dd65e2e4caa2f9f92f3ae14813d34eddd805e97568a466e"
+    "buildHash": "377612d79bf16eadbd626b6058e86512a2940bf955520c2316f08942ea8d80c0"
 }

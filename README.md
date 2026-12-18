@@ -192,7 +192,7 @@ videos without granting the package access to Moodle.
   fallback.
 
 Both halves in `js/exe_external_media/` come from
-[eXeLearning 718990b39](https://github.com/ateeducacion/exelearning/tree/718990b39f3bbc9dcaf7288af449287039b7e430).
+[eXeLearning 28b2b7c6d](https://github.com/ateeducacion/exelearning/tree/28b2b7c6db156def05b2a332ca3e8abfdec2ed5c).
 Run `bun install --frozen-lockfile` and `bun run bundle:external-media` there and
 compare `public/app/common/exe_external_media/dist/` with the plugin directory.
 The activity page calls `exeExternalMediaHost.attach(frame, options)` once

@@ -268,7 +268,7 @@ check-release-version:
 # Update the independent pin when copying a reviewed build from eXeLearning core.
 .PHONY: verify-player
 verify-player:
-	@node js/exe_external_media/verify.mjs js/exe_external_media --build-hash f5ef2402d8616d6a0dd65e2e4caa2f9f92f3ae14813d34eddd805e97568a466e
+	@node js/exe_external_media/verify.mjs js/exe_external_media --build-hash 377612d79bf16eadbd626b6058e86512a2940bf955520c2316f08942ea8d80c0
 
 # Create a distributable ZIP package
 # Usage: make package RELEASE=4.0.3
