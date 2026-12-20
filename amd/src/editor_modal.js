@@ -184,6 +184,7 @@ const createLoadingModal = async() => {
     modal.id = 'exeweb-loading-modal';
     // Announced: while it shows, the editor cannot be closed (see close()).
     modal.setAttribute('role', 'status');
+    modal.tabIndex = -1;
 
     let savingText = 'Saving...';
     let waitText = 'Please wait while the file is being saved.';
@@ -222,6 +223,7 @@ const showLoadingModal = async() => {
         document.body.appendChild(modal);
     }
     loadingModal.classList.add('is-visible');
+    loadingModal.focus();
 };
 
 /**
@@ -295,6 +297,8 @@ const setSavingState = async(saving) => {
     if (!saveBtn) {
         return;
     }
+    // The shortcut can leave the caret behind the overlay until the activity reloads.
+    iframe.inert = saving;
     saveBtn.disabled = saving || !current.ready;
     if (saving) {
         await setSaveLabel('saving', 'Saving...');

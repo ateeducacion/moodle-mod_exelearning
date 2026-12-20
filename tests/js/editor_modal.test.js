@@ -173,10 +173,14 @@ it.each([
 ])('reports %s and lets the teacher save again', async (label, reply) => {
     fetch.mockImplementation(reply);
     const requestId = await start();
+    const frame = document.querySelector('.exeweb-editor-iframe');
+    expect(frame.inert).toBe(true);
+    expect(document.activeElement).toBe(document.querySelector('#exeweb-loading-modal'));
     message(exported(requestId));
     await flush();
     expect(notice().hidden).toBe(false);
     expect(save.disabled).toBe(false);
+    expect(frame.inert).toBe(false);
     expect(document.querySelector('#exeweb-editor-overlay')).not.toBeNull();
 });
 
