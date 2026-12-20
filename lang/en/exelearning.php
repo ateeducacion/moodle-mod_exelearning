@@ -55,6 +55,7 @@ $string['downloadreport']   = 'Download report data as';
 $string['editordisabled'] = 'Disable the embedded editor';
 $string['editordisabled_desc'] = 'When ticked, the plugin works as a pure player: uploading and serving .elpx packages keeps working, but the "Edit with eXeLearning" button is hidden and the editor endpoints refuse requests. Leave unticked (the default) to let users who can manage an activity author packages in place.';
 $string['editordisabledbyadmin'] = 'Embedded editing is disabled on this site. The activity still plays uploaded eXeLearning packages; contact your administrator if you need in-place editing.';
+$string['editorloadfailed'] = 'Could not open the package. Saving is disabled.';
 $string['editorreaderror'] = 'Could not read the eXeLearning embedded editor files. Please check file permissions and contact your administrator.';
 $string['editorsavefailed'] = 'The package could not be saved: {$a}';
 $string['editorsettings'] = 'Embedded editor';

@@ -89,9 +89,6 @@ $PAGE->set_heading($course->fullname);
 // Build the package URL for the editor to import.
 $packageurl = exelearning_get_package_url($exelearning, $context);
 
-// Build the save endpoint URL.
-$saveurl = new moodle_url('/mod/exelearning/editor/save.php');
-
 // Serve editor resources through static.php (slash arguments) to ensure
 // files are always accessible regardless of web server configuration.
 // Direct access to dist/static/ can fail on servers that block .zip, .md, etc.
@@ -128,18 +125,6 @@ $html = preg_replace(
     htmlspecialchars($editorbaseurl, ENT_QUOTES, 'UTF-8') . '/',
     $html
 );
-
-// Build Moodle configuration for the bridge script.
-$moodleconfig = json_encode([
-    'cmid' => $cm->id,
-    'contextid' => $context->id,
-    'sesskey' => sesskey(),
-    'packageUrl' => $packageurl ? $packageurl->out(false) : '',
-    'saveUrl' => $saveurl->out(false),
-    'activityName' => format_string($exelearning->name),
-    'wwwroot' => $CFG->wwwroot,
-    'editorBaseUrl' => $editorbaseurl,
-]);
 
 // Extract the origin (scheme + host) from wwwroot for postMessage trust.
 $parsedwwwroot = parse_url($CFG->wwwroot);
@@ -184,7 +169,6 @@ $editorlocale = json_encode(
 // userStyles mirror survive every reset.
 $configscript = <<<EOT
 <script>
-    window.__MOODLE_EXE_CONFIG__ = $moodleconfig;
     window.__EXE_EMBEDDING_CONFIG__ = $embeddingconfig;
 
     // The static editor takes its UI language (menus and iDevice names) from

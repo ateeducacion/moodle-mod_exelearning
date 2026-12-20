@@ -29,7 +29,7 @@ async function start() {
     source = {postMessage: vi.fn()};
     Object.defineProperty(document.querySelector('.exeweb-editor-iframe'), 'contentWindow', {value: source});
     save = document.querySelector('#exeweb-editor-save');
-    message({type: 'DOCUMENT_LOADED'});
+    message({type: 'DOCUMENT_LOADED', projectImported: true});
     save.click();
     await flush();
     return source.postMessage.mock.calls[0][0].requestId;
@@ -155,7 +155,7 @@ it('keeps a late export when the teacher closes while the save locks again', asy
 it('keeps an upload that starts while the close confirmation is prepared', async () => {
     vi.stubGlobal('confirm', vi.fn(() => true));
     const requestId = await start();
-    message({type: 'DOCUMENT_CHANGED'});
+    message({type: 'EXELEARNING_EVENT', event: 'PROJECT_DIRTY'});
     const release = holdStrings();
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
     message(exported(requestId));
@@ -258,7 +258,7 @@ it('ignores messages from another window or another origin', async () => {
     const frame = {postMessage: vi.fn()};
     Object.defineProperty(document.querySelector('.exeweb-editor-iframe'), 'contentWindow', {value: frame});
     save = document.querySelector('#exeweb-editor-save');
-    const send = (from) => window.dispatchEvent(new MessageEvent('message', {data: {type: 'DOCUMENT_LOADED'}, ...from}));
+    const send = (from) => window.dispatchEvent(new MessageEvent('message', {data: {type: 'DOCUMENT_LOADED', projectImported: true}, ...from}));
     send({source: {postMessage: vi.fn()}, origin: 'https://editor.example'});
     send({source: frame, origin: 'https://other.example'});
     expect(save.disabled).toBe(true);
@@ -289,10 +289,33 @@ it('asks the editor for one elpx export however often save is pressed', async ()
     });
 });
 
-it('saves on the save shortcut of the editor', async () => {
+it.each([
+    {type: 'DOCUMENT_LOAD_ERROR'},
+    {type: 'DOCUMENT_LOADED'},
+    {type: 'DOCUMENT_LOADED', projectImported: false},
+    {type: 'DOCUMENT_LOADED', projectImported: 'true'},
+])('keeps the existing package locked on $type ($projectImported)', async data => {
     await open(42, 'about:blank', 'Lesson', '/old', '/save', 'token');
     source = {postMessage: vi.fn()};
     Object.defineProperty(document.querySelector('.exeweb-editor-iframe'), 'contentWindow', {value: source});
+    message({type: 'EXELEARNING_READY'});
+    message({source: 'exeweb-editor', type: 'request-save'});
+    message(data);
+    message({source: 'exeweb-editor', type: 'request-save'});
+    await flush();
+    expect(document.querySelector('#exeweb-editor-save').disabled).toBe(true);
+    expect(notice().hidden).toBe(false);
+    expect(notice().textContent).toBe('Could not open the package. Saving is disabled.');
+    expect(source.postMessage).toHaveBeenCalledTimes(1);
+    expect(source.postMessage.mock.calls[0][0].type).toBe('CONFIGURE');
+    expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each(['/old', ''])('enables the shortcut after the expected document loads (%s)', async url => {
+    await open(42, 'about:blank', 'Lesson', url, '/save', 'token');
+    source = {postMessage: vi.fn()};
+    Object.defineProperty(document.querySelector('.exeweb-editor-iframe'), 'contentWindow', {value: source});
+    message({type: 'DOCUMENT_LOADED', projectImported: Boolean(url)});
     message({source: 'exeweb-editor', type: 'request-save'});
     await flush();
     expect(source.postMessage.mock.calls[0][0].type).toBe('REQUEST_EXPORT');
@@ -300,7 +323,7 @@ it('saves on the save shortcut of the editor', async () => {
 
 it('keeps the save locked when the document loads during a save', async () => {
     await start();
-    message({type: 'DOCUMENT_LOADED'});
+    message({type: 'DOCUMENT_LOADED', projectImported: true});
     expect(save.disabled).toBe(true);
 });
 
@@ -336,14 +359,16 @@ it.each([
     expect(notice().textContent).toBe(failed(text));
 });
 
-it('reports an export without its bytes, without uploading', async () => {
-    const requestId = await start();
-    message({type: 'EXPORT_FILE', requestId});
-    await flush();
-    expect(fetch).not.toHaveBeenCalled();
-    expect(notice().textContent).toBe(failed('Missing export bytes'));
-    expect(save.disabled).toBe(false);
-});
+it.each([undefined, new ArrayBuffer(0), new Uint8Array(0), 'not bytes'])(
+    'reports a missing or invalid package without uploading (%s)', async bytes => {
+        const requestId = await start();
+        message({type: 'EXPORT_FILE', requestId, bytes});
+        await flush();
+        expect(fetch).not.toHaveBeenCalled();
+        expect(notice().textContent).toBe(failed('Missing export bytes'));
+        expect(save.disabled).toBe(false);
+    }
+);
 
 it('reports an export error that names no detail', async () => {
     const requestId = await start();
@@ -358,7 +383,7 @@ it('closes on Escape, asking first when there are unsaved changes', async () => 
     vi.stubGlobal('confirm', confirm);
     await start();
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter'}));
-    message({type: 'DOCUMENT_CHANGED'});
+    message({type: 'EXELEARNING_EVENT', event: 'PROJECT_DIRTY'});
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
     await flush();
     expect(confirm).toHaveBeenCalledTimes(1);
@@ -374,7 +399,7 @@ it('does not ask to discard changes while the package uploads', async () => {
     const confirm = vi.fn(() => true);
     vi.stubGlobal('confirm', confirm);
     const requestId = await start();
-    message({type: 'DOCUMENT_CHANGED'});
+    message({type: 'EXELEARNING_EVENT', event: 'PROJECT_DIRTY'});
     message(exported(requestId));
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
     await flush();
@@ -385,7 +410,7 @@ it('does not carry unsaved changes into the next editor', async () => {
     const confirm = vi.fn(() => false);
     vi.stubGlobal('confirm', confirm);
     await start();
-    message({type: 'DOCUMENT_CHANGED'});
+    message({type: 'EXELEARNING_EVENT', event: 'PROJECT_DIRTY'});
     await close(true);
     await open(42, 'about:blank', 'Lesson', '/old', '/save', 'token');
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
@@ -407,7 +432,7 @@ it('asks nothing of an editor that was closed while its save was locking', async
     await open(42, 'about:blank', 'Lesson', '/old', '/save', 'token');
     source = {postMessage: vi.fn()};
     Object.defineProperty(document.querySelector('.exeweb-editor-iframe'), 'contentWindow', {value: source});
-    message({type: 'DOCUMENT_LOADED'});
+    message({type: 'DOCUMENT_LOADED', projectImported: true});
     const release = holdStrings();
     document.querySelector('#exeweb-editor-save').click();
     await close(true);

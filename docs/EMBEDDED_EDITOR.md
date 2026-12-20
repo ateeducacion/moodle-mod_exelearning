@@ -114,16 +114,17 @@ messages:
 |-----------|------|---------|
 | host → editor | `CONFIGURE` | sent on `EXELEARNING_READY`, hides file menu / save / user menu (`:465-478`) |
 | host → editor | `REQUEST_EXPORT` | asks the editor to export the current document (`:414-430`) |
-| editor → host | `EXELEARNING_READY` / `DOCUMENT_LOADED` / `DOCUMENT_CHANGED` | lifecycle (`:464-488`) |
+| editor → host | `EXELEARNING_READY` / `DOCUMENT_LOADED` / `DOCUMENT_LOAD_ERROR` / `EXELEARNING_EVENT` | editor lifecycle and unsaved changes |
 | editor → host | `EXPORT_FILE` / `REQUEST_EXPORT_ERROR` | returns the exported bytes for upload, or the export error |
 
 The host never sends `OPEN_FILE`: the editor loads the current package itself
 from `initialProjectUrl` in `__EXE_EMBEDDING_CONFIG__` (`editor/index.php`).
 
-`DOCUMENT_LOADED` and `DOCUMENT_CHANGED` come from the injected
-`js/moodle_exe_bridge.js`, which also forwards Ctrl/Cmd+S inside the editor
-as an `exeweb-editor` `request-save` message; that is the only message of the
-`exeweb-editor` dialect the host still acts on (its `editor-ready` is ignored).
+The host waits for the editor's `DOCUMENT_LOADED`. An existing package
+requires `projectImported: true`. An empty activity can start with a blank
+document. `DOCUMENT_LOAD_ERROR` leaves both the save button and the keyboard
+shortcut disabled. `EXELEARNING_EVENT` reports `PROJECT_DIRTY` for the close
+confirmation. The injected `js/moodle_exe_bridge.js` only forwards Ctrl/Cmd+S.
 
 ### Request matching
 
@@ -164,8 +165,7 @@ The "Save to Moodle" button drives the export round-trip
    exported bytes (`:508-517`).
 2. `uploadExportedFile()` (`:366-407`) builds a `FormData` with the `package` blob,
    `format`, `cmid` and `sesskey` and POSTs it to `session.saveUrl`, which is
-   `editor/save.php` (set in `editor/index.php:93`,
-   `__MOODLE_EXE_CONFIG__.saveUrl`).
+   `editor/save.php` (set in `view.php` on the edit button).
 
    > Note: the save endpoint is `editor/save.php` (content save), **not**
    > `manage_embedded_editor_upload.php` (a removed editor-install endpoint; see DEC-106-01).
