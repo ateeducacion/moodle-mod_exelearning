@@ -22,8 +22,10 @@ API to serve this content. It needs no separate PHP content delivery library.
 1. Build the matching eXeLearning static editor first. The first core change
    selecting local opaque previews for embedded static editors was
    [e71f09c37](https://github.com/ateeducacion/exelearning/commit/e71f09c37d44b4652c11e39424a84b22b7606af0).
-   Use the complete editor at [0ba2f7d17](https://github.com/ateeducacion/exelearning/commit/0ba2f7d17b54515d81197c07683b9a7d1b3cd59e)
-   or a release containing those changes. Ctrl/Cmd+S must reach Moodle without
+   Use the complete editor at [e277695be](https://github.com/ateeducacion/exelearning/commit/e277695be7e211461986433b7715dae3c0b47a7d)
+   or a release containing those changes. Check the version, build and supported
+   messages in the editor's `app/embedding/manifest.json` against the ZIP being tested.
+   Ctrl/Cmd+S must reach Moodle without
    downloading a local copy. The [player source](../README.md) identifies only
    the shared media runtime. Its [manifest](../js/exe_external_media/exe-external-media.manifest.json)
    records the exact build, including the `viewer-lifecycle-v1` capability.
