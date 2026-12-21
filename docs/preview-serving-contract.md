@@ -22,7 +22,7 @@ API to serve this content. It needs no separate PHP content delivery library.
 1. Build the matching eXeLearning static editor first. The first core change
    selecting local opaque previews for embedded static editors was
    [e71f09c37](https://github.com/ateeducacion/exelearning/commit/e71f09c37d44b4652c11e39424a84b22b7606af0).
-   Use the complete editor at [153c82e92](https://github.com/ateeducacion/exelearning/commit/153c82e92849002ed0c6e60c3213511f5eced329)
+   Use the complete editor at [e67cb4423](https://github.com/ateeducacion/exelearning/commit/e67cb4423ab419542679adf05cf2c18dfc93d9e2)
    or a release containing those changes. Check the version, build and supported
    messages in the editor's `app/embedding/manifest.json` against the ZIP being tested.
    Ctrl/Cmd+S must reach Moodle without
@@ -34,7 +34,7 @@ API to serve this content. It needs no separate PHP content delivery library.
 
    ```sh
    EXELEARNING_EDITOR_REPO_URL=https://github.com/ateeducacion/exelearning.git \
-   EXELEARNING_EDITOR_REF=153c82e92849002ed0c6e60c3213511f5eced329 \
+   EXELEARNING_EDITOR_REF=e67cb4423ab419542679adf05cf2c18dfc93d9e2 \
    EXELEARNING_EDITOR_REF_TYPE=branch make build-editor
    ```
 
