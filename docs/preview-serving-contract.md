@@ -22,16 +22,22 @@ API to serve this content. It needs no separate PHP content delivery library.
 1. Build the matching eXeLearning static editor first. The first core change
    selecting local opaque previews for embedded static editors was
    [e71f09c37](https://github.com/ateeducacion/exelearning/commit/e71f09c37d44b4652c11e39424a84b22b7606af0).
-   Use the complete editor at [b02ee9961](https://github.com/ateeducacion/exelearning/commit/b02ee9961f95c7bc052bde25f94fd3009994663d)
+   Use the complete editor at [153c82e92](https://github.com/ateeducacion/exelearning/commit/153c82e92849002ed0c6e60c3213511f5eced329)
    or a release containing those changes. Check the version, build and supported
    messages in the editor's `app/embedding/manifest.json` against the ZIP being tested.
    Ctrl/Cmd+S must reach Moodle without
    downloading a local copy. The [player source](../README.md) identifies only
    the shared media runtime. Its [manifest](../js/exe_external_media/exe-external-media.manifest.json)
    records the exact build, including the `viewer-lifecycle-v1` capability.
-2. For development, set `EXELEARNING_EDITOR_REPO_URL`, `EXELEARNING_EDITOR_REF`
-   and `EXELEARNING_EDITOR_REF_TYPE=branch` for the matching core branch before
-   `make build-editor`. Overrides still work, subject to the same guard.
+2. To reproduce the draft build, fetch the exact commit from the fork.
+   The Makefile accepts a commit ID through the branch fetch path.
+
+   ```sh
+   EXELEARNING_EDITOR_REPO_URL=https://github.com/ateeducacion/exelearning.git \
+   EXELEARNING_EDITOR_REF=153c82e92849002ed0c6e60c3213511f5eced329 \
+   EXELEARNING_EDITOR_REF_TYPE=branch make build-editor
+   ```
+
    Version v4.0.6 predates isolated previews. An old build disables in-place
    editing, including in the Playground while it pins that version.
 3. Wait for a compatible numbered editor release before preparing the Moodle
