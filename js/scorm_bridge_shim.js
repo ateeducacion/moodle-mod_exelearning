@@ -88,14 +88,15 @@
      * asking the Moodle page takes longer than the package takes to read its data. The
      * name of the window is the one thing the frame keeps from page to page and that a
      * script can read at once. The package can read and change it, as it can call the
-     * API; the server validates what arrives either way.
+     * API; the server validates what arrives either way. Only the first line of the name
+     * is this one's: the external-media child keeps the storage of the package after it.
      *
      * @param {Window} win The iframe window.
      * @returns {Object|null} The state for the tracker, or null when there is none.
      */
     function readState(win) {
         try {
-            var name = String(win.name || '');
+            var name = String(win.name || '').split('\n')[0];
             var state = name.indexOf(STATE) === 0 ? JSON.parse(name.slice(STATE.length)) : null;
             return state && typeof state === 'object' ? state : null;
         } catch (e) { return null; }
@@ -165,7 +166,9 @@
             // it changes. Not on the way out: a name written while the page is going
             // away is lost (Chromium 158 drops what pagehide writes).
             keep: function (state) {
-                try { win.name = STATE + JSON.stringify(state); } catch (e) { /* ignore */ }
+                try {
+                    win.name = String(win.name || '').replace(/^[^\n]*/, function () { return STATE + JSON.stringify(state); });
+                } catch (e) { /* ignore */ }
             }
         });
         win.API = instance.api;

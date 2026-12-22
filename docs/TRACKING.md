@@ -81,6 +81,9 @@ own files. Two scripts stand between the iDevices and the endpoint.
   the per-iDevice scores, which iDevices were answered) is kept in the name of the frame's
   window, under the prefix `exelearning-scorm:`, and written each time it changes: a name
   written while the page is going away is lost (Chromium drops what `pagehide` writes).
+  It takes only the first line of the name. The external-media client keeps the web
+  storage of the package on the next line only while following a local course
+  link. It consumes that line as soon as the next document starts.
   The package can read and change it, as it can call the API; the server validates what
   arrives either way. A visit that continues an unfinished attempt starts the same way:
   `view.php` names the frame with the `cmi.suspend_data`, status and results by
@@ -381,6 +384,10 @@ response header (threat 10). What is left:
   reach: a link, or the frame taking itself to a Moodle address, is a GET as the viewer,
   which Moodle does not let change anything without the `sesskey`. And the Compatible
   profile admits any `https:` address for images, media and scripts, this site's included.
+- **Embedded websites.** Only HTML resources in `content/resources/` omit
+  `frame-ancestors`. Their opaque course parent cannot match `'self'`. Other sites
+  can also frame those files if a valid grant or Moodle access permits it. The
+  response sandbox, activity permissions and grant checks remain in effect.
 - **The grant in the URL.** The package's files cannot depend on the session cookie
   (above), so they are served by `content.php`, which ignores cookies, with a grant in
   the URL (`\mod_exelearning\local\content_grant`): a core

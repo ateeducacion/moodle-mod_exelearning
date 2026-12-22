@@ -167,6 +167,15 @@ final class player_iframe_test extends advanced_testcase {
             $this->assertArrayHasKey('Content-Security-Policy', $doc, $scriptable);
             $this->assertStringContainsString('sandbox ', $doc['Content-Security-Policy'], $scriptable);
         }
+        foreach (['html/page.html', 'content/resources/image.svg', 'content/resources/data.xml'] as $path) {
+            $headers = player_iframe::content_headers($path, 'https://moodle.example.net');
+            $this->assertStringContainsString("frame-ancestors 'self'", $headers['Content-Security-Policy'], $path);
+        }
+        foreach (['content/resources/site/index.html', 'content/resources/page.HTM'] as $path) {
+            $headers = player_iframe::content_headers($path, 'https://moodle.example.net');
+            $this->assertStringNotContainsString('frame-ancestors', $headers['Content-Security-Policy'], $path);
+            $this->assertStringContainsString('sandbox ' . player_iframe::sandbox_tokens(), $headers['Content-Security-Policy']);
+        }
         foreach (['img/photo.png', 'libs/common.js', 'doc.pdf', 'not-html.txt'] as $inert) {
             $this->assertArrayNotHasKey(
                 'Content-Security-Policy',

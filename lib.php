@@ -608,7 +608,8 @@ function exelearning_pluginfile($course, $cm, $context, $filearea, $args, $force
     // values live in player_iframe::content_headers() (unit tested); here we just emit
     // them. send_stored_file() neither emits nor strips these, and header(..., true)
     // only replaces same-named headers, so they survive.
-    $secureheaders = \mod_exelearning\local\ui\player_iframe::content_headers($file->get_filename(), $CFG->wwwroot);
+    $storedpath = ltrim($file->get_filepath(), '/') . $file->get_filename();
+    $secureheaders = \mod_exelearning\local\ui\player_iframe::content_headers($storedpath, $CFG->wwwroot);
     foreach ($secureheaders as $hname => $hval) {
         @header($hname . ': ' . $hval);
     }

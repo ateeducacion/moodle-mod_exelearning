@@ -168,9 +168,10 @@ final class player_iframe {
      * and packages exported before exelearning/exelearning#2489 hang at "Processing... 100%".
      *
      * @param string $wwwroot This Moodle site's $CFG->wwwroot.
+     * @param bool $embedded Whether an HTML resource has an opaque parent inside this course.
      * @return string The Content-Security-Policy header value.
      */
-    public static function content_security_policy(string $wwwroot): string {
+    public static function content_security_policy(string $wwwroot, bool $embedded = false): string {
         $own = rtrim($wwwroot, '/') . '/mod/exelearning/content.php/';
         if (self::csp_profile() === self::CSP_COMPATIBLE) {
             $scriptsrc = "script-src $own 'unsafe-inline' 'unsafe-eval' https:; ";
@@ -191,7 +192,8 @@ final class player_iframe {
             . "worker-src $own blob:; "
             . "frame-src $own; "
             . "object-src 'none'; base-uri 'none'; form-action $own; "
-            . "frame-ancestors 'self'; sandbox " . self::sandbox_tokens();
+            . ($embedded ? '' : "frame-ancestors 'self'; ")
+            . 'sandbox ' . self::sandbox_tokens();
     }
 
     /**
@@ -211,7 +213,7 @@ final class player_iframe {
      * unit-testable (the pluginfile callback that emits them exits via send_stored_file
      * and cannot be unit-tested directly).
      *
-     * @param string $filename The served file name (its extension decides CSP/Permissions-Policy).
+     * @param string $filename The stored path relative to the package root.
      * @param string $wwwroot This Moodle site's $CFG->wwwroot.
      * @return array Map of header name => value (empty when no headers apply).
      */
@@ -225,7 +227,9 @@ final class player_iframe {
         // browser can open as a document and run script in.
         if (preg_match('~\.(html?|xhtml?|xht|svg|xml)$~i', $filename)) {
             $headers['Permissions-Policy'] = self::permissions_policy();
-            $headers['Content-Security-Policy'] = self::content_security_policy($wwwroot);
+            // An embedded website has an opaque course page as its parent, which cannot match 'self'.
+            $embedded = str_starts_with($filename, 'content/resources/') && preg_match('~\.x?html?$|\.xht$~i', $filename);
+            $headers['Content-Security-Policy'] = self::content_security_policy($wwwroot, $embedded);
         }
         return $headers;
     }

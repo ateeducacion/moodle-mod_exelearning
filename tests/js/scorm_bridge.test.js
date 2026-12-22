@@ -289,6 +289,24 @@ describe('shim keeps the attempt across the pages of a package', () => {
         }
     });
 
+    it('shares the name with the storage the external-media child keeps on the next line', () => {
+        const storage = '\nexe-storage:[{"a":"1"},{}]';
+        const frame = { name: storage };
+        visit(frame, 'ide-a', '1. "A"; Score: 100%; Weight: 50%');
+        expect(frame.name.endsWith(storage)).toBe(true);
+        const second = visit(frame, 'ide-b', '1. "B"; Score: 0%; Weight: 50%');
+        expect(second.before).toBe('1. "A"; Score: 100%; Weight: 50%');
+        expect(frame.name.split('\n')).toHaveLength(2);
+    });
+
+    it('keeps a state that holds a line separator of Unicode', () => {
+        const frame = { name: '' };
+        const data = '1. "A\u2028\u2029"; Score: 100%; Weight: 50%';
+        visit(frame, 'ide-a', '1. "A\u2028"; Score: 0%; Weight: 50%');
+        visit(frame, 'ide-a', data);
+        expect(visit(frame, 'ide-b', data).before).toBe(data);
+    });
+
     it('starts afresh when the frame carries a name that is not its own', () => {
         document.body.innerHTML = '<div class="idevice_node" id="ide-a"><button>Check</button></div>';
         for (const name of ['exelearningobject', 'exelearning-scorm:{not json', 'exelearning-scorm:"text"', 'exelearning-scorm:null']) {
