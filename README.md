@@ -185,14 +185,16 @@ videos without granting the package access to Moodle.
 - The activity validates the provider and video ID, then plays the video in the
   original spot. It stays there on scroll, resize and fullscreen. Some providers
   require another click to begin playback.
-- The Interactive Video iDevice keeps a separate player panel so the learner can
-  answer its questions while watching. Playback and scoring use separate channels.
+- The Interactive Video iDevice and the question games play a YouTube video in
+  their own video area, where the learner answers their questions. The separate
+  player panel is kept for a video that has no place in the page. Playback and
+  scoring use separate channels.
 - The *External embed policy* controls the allowed providers. The default allows
   YouTube, Vimeo, Dailymotion and EducaMadrid. Other embeds and PDFs have a link
   fallback.
 
 Both halves in `js/exe_external_media/` come from
-[eXeLearning 28b2b7c6d](https://github.com/ateeducacion/exelearning/tree/28b2b7c6db156def05b2a332ca3e8abfdec2ed5c).
+[eXeLearning 5a3156e9d](https://github.com/ateeducacion/exelearning/tree/5a3156e9d388f277a70261aeef7b05c5f9afe04f).
 Run `bun install --frozen-lockfile` and `bun run bundle:external-media` there and
 compare `public/app/common/exe_external_media/dist/` with the plugin directory.
 The activity page calls `exeExternalMediaHost.attach(frame, options)` once

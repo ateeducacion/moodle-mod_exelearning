@@ -77,6 +77,15 @@ final class player_iframe_test extends advanced_testcase {
     }
 
     /**
+     * The frame permits fullscreen, the only feature it permits, to any origin: the
+     * package's own is opaque, and a bare `fullscreen` would name the origin of the
+     * frame's address, which Firefox and Safari then refuse.
+     */
+    public function test_allow_features(): void {
+        $this->assertSame('fullscreen *', player_iframe::allow_features());
+    }
+
+    /**
      * Permissions-Policy denies sensors/hardware but never fullscreen (the iframe
      * grants it and iDevices use it).
      */

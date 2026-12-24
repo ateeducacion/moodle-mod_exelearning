@@ -260,6 +260,16 @@ Feature: View a mod_exelearning activity and its attempts report
     And the "sandbox" attribute of "iframe#exelearningobject" "css_element" should not contain "allow-top-navigation"
     And the "sandbox" attribute of "iframe#exelearningobject" "css_element" should not contain "allow-modals"
 
+  # A game's own fullscreen button asks from inside the package, whose origin is opaque:
+  # a bare "fullscreen" names the origin of the frame's address, and Firefox and Safari
+  # then refuse. The attribute is server-rendered too.
+  Scenario: The package iframe lets the package go fullscreen
+    Given the following "activities" exist:
+      | activity    | name             | course | idnumber |
+      | exelearning | Fullscreen frame | C1     | exefs    |
+    And I am on the "Fullscreen frame" "exelearning activity" page logged in as student1
+    Then the "allow" attribute of "iframe#exelearningobject" "css_element" should contain "fullscreen *"
+
   Scenario: A student also sees the exe-teacher parameter when the setting is on
     Given the following "activities" exist:
       | activity    | name               | course | idnumber | teachermodevisible |

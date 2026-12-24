@@ -60,7 +60,7 @@ describe('external media on the activity page (the vendored bundle)', () => {
         expect(attach.mock.calls[2][1].policy.strict).toBe(true);
     });
 
-    it('enables inline video and keeps the separate panel and labels for activities', () => {
+    it('enables inline video and keeps the panel and labels for a video with no place in the package', () => {
         document.body.innerHTML = '<iframe id="exelearningobject"></iframe><div id="exelearning-media"></div>';
         const strings = { 'Video player': 'Reproductor de vídeo' };
 

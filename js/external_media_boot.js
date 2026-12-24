@@ -40,8 +40,9 @@
         var media = null;
         function attach() {
             var frame = win.document.getElementById('exelearningobject');
-            // Ordinary videos stay in their slot. Driven videos keep the separate
-            // panel so questions in the package remain visible.
+            // Every video plays over the frame, in its own place in the package: an
+            // ordinary embed in its slot, a video an iDevice drives in the iDevice's
+            // video area. The panel is for one that has no place there.
             var options = {
                 panel: win.document.getElementById('exelearning-media'),
                 inline: true,

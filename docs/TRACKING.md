@@ -480,11 +480,14 @@ iDevice is not changed for that. In the opaque frame the external-media child
 drives (`playVideo`, `pauseVideo`, `seekTo`, `getCurrentTime`, and the ready, state and
 error events). When the learner starts the video, the child asks this page, over the media
 half of the external-media bundle (`js/exe_external_media/`), to play it. The page
-validates the provider and the id, builds the embed URL itself and mounts **one** player in
-a panel beside the frame (`#exelearning-media`; above it on a narrow screen). Playback
-events go back over the same channel; the start link, the clock, the questions, scoring
-and SCORM stay in the iDevice, as released. Until the learner starts the video nothing is
-requested from the provider.
+validates the provider and the id, builds the embed URL itself and mounts **one** player
+over the frame, in the video area the iDevice gave it (runtime 1.2.0-rc.3, capability
+`inline-slot-v2`). The question games that play YouTube are driven the same way. A video
+with no place in the package plays in a panel beside the frame (`#exelearning-media`;
+above it on a narrow screen), and the content says so. Playback events go back over the
+same channel; the start link, the clock, the questions, scoring and SCORM stay in the
+iDevice, as released. Until the learner starts the video nothing is requested from the
+provider.
 
 - **Learner input.** The attempt still starts only on trusted input inside an iDevice
   (above). The start link and the question are both inside the iDevice, so they count
@@ -496,17 +499,22 @@ requested from the provider.
 - **A payload without a score records nothing.** `ingest()` treats it as a no-op
   (threat 9): no attempt, no grade, and in particular no zero. Completion by watching
   alone is not a feature of this plugin.
-- **Fullscreen** shows the stage, the frame and the panel together, so a question in the
-  package and the player it paused are both on screen. The provider's own fullscreen
-  button would cover the question: when the package pauses the video for one, the page
-  leaves the player's fullscreen first.
+- **Fullscreen** from the activity's button shows the stage: the frame, the player over
+  it and the panel together, so a question in the package and the player it paused are
+  both on screen. A game's own fullscreen button asks from inside the package, and the
+  frame permits it for any origin (`allow="fullscreen *"`): a bare `fullscreen` names the
+  origin of the frame's address, the package has none, and Firefox and Safari then
+  refuse. The player is shown over the fullscreen frame, where the pointer does not reach
+  it. The provider's own fullscreen button would cover the question: when the package
+  pauses the video for one, the page leaves the player's fullscreen first.
 - **A video that cannot be played.** The provider's error (removed, private, embedding
   not allowed) and a player that never answers both reach the iDevice as YouTube's own
-  error event would, and the panel keeps the link to the provider's page. The page never
-  waits for a player forever.
+  error event would. When the provider refuses the video for good, a player in the
+  iDevice's video area is closed, so what the iDevice shows in its place is seen; the
+  panel keeps the link to the provider's page. The page never waits for a player forever.
 - **Other sources.** A video file of the package is played by the iDevice itself, in the
   frame, as before. A video of another provider (Mediateca EducaMadrid) is offered as an
-  ordinary embed, played in the panel **without the iDevice's questions**, and the frame
+  ordinary embed, played in its slot **without the iDevice's questions**, and the frame
   says so.
 - **The iDevice's own request** for `https://www.youtube.com/iframe_api` is refused by the
   strict content CSP.

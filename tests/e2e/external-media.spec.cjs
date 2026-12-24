@@ -21,6 +21,8 @@
 //
 // Run with: npm run test:e2e:embed
 
+const fs = require('fs');
+const path = require('path');
 const { test, expect } = require('@playwright/test');
 
 const ACTIVITY = '/tests/e2e/external-media/activity.html';
@@ -39,6 +41,17 @@ async function providers(page) {
 const content = (page) => page.frameLocator('#exelearningobject');
 const box = (page, index) => content(page).locator('[data-exe-embed-facade]').nth(index);
 const player = (page) => page.locator('.exe-media-panel iframe');
+
+/** The player lies exactly over an element of the package, once the page has laid it out. */
+async function over(page, selector) {
+    await expect(async () => {
+        const anchor = await content(page).locator(selector).boundingBox();
+        const rect = await player(page).boundingBox();
+        for (const key of ['x', 'y', 'width', 'height']) {
+            expect(Math.abs(rect[key] - anchor[key])).toBeLessThan(1.5);
+        }
+    }).toPass();
+}
 
 test('author scripts and theme styles run only in the opaque package document', async ({ page }) => {
     await providers(page);
@@ -157,11 +170,36 @@ test('an administrator who opened the policy gets any https page shown', async (
     await expect(player(page)).toHaveAttribute('sandbox', /allow-scripts/);
 });
 
-test('an activity in the package can ask for a video and is told when it is closed', async ({ page }) => {
+// The stage of view.php in both layouts of styles.css: the panel beside the frame, and above it.
+for (const [layout, viewport] of [['wide', { width: 1280, height: 720 }], ['narrow', { width: 700, height: 900 }]]) {
+    test(`a video an activity drives plays in the activity's own video area (${layout} page)`, async ({ page }) => {
+        await providers(page);
+        await page.setViewportSize(viewport);
+        await page.goto(ACTIVITY);
+        const before = await page.locator('#exelearningobject').boundingBox();
+
+        await content(page).locator('#drive').click();
+
+        await expect(player(page)).toHaveAttribute('src', /^https:\/\/www\.youtube-nocookie\.com\/embed\/aqz-KE-bpKQ\?.*enablejsapi=1/);
+        await expect(content(page).locator('#heard')).toHaveText('asked ');
+        // Over the frame, where the activity has its video, and not in the panel.
+        await expect(page.locator('.exe-media-inline')).toBeVisible();
+        await expect(page.locator('#exelearning-media')).toBeHidden();
+        expect(await page.locator('#exelearningobject').boundingBox()).toEqual(before);
+        await over(page, '#area');
+
+        // The notice of a result that was not saved moves the frame down, and the player with it.
+        await page.locator('#exelearning-unsaved').evaluate((notice) => { notice.style.display = ''; });
+        await expect.poll(async () => (await page.locator('#exelearningobject').boundingBox()).y).toBeGreaterThan(before.y);
+        await over(page, '#area');
+    });
+}
+
+test('a video with no place in the package plays in the panel, and the activity is told when it is closed', async ({ page }) => {
     await providers(page);
     await page.goto(ACTIVITY);
 
-    await content(page).locator('#drive').click();
+    await content(page).locator('#drive-beside').click();
 
     await expect(player(page)).toHaveAttribute('src', /^https:\/\/www\.youtube-nocookie\.com\/embed\/aqz-KE-bpKQ\?.*enablejsapi=1/);
     await expect(content(page).locator('#heard')).toHaveText('asked ');
@@ -170,6 +208,22 @@ test('an activity in the package can ask for a video and is told when it is clos
     await expect(page.locator('.exe-media-inline')).toHaveCount(0);
     await page.locator('.exe-media-panel__close').click();
     await expect(content(page).locator('#heard')).toHaveText('asked closed ');
+});
+
+// A game's own fullscreen button asks from inside the package, a document without an origin.
+test('a game in the package goes fullscreen by its own button', async ({ page }) => {
+    await providers(page);
+    await page.goto(ACTIVITY);
+    // This page stands in for view.php: its frame carries the permission view.php writes,
+    // read from player_iframe::allow_features() so that the two cannot drift.
+    const policy = fs.readFileSync(path.join(__dirname, '../../classes/local/ui/player_iframe.php'), 'utf8');
+    const allow = /function allow_features\(\): string \{\s*return '([^']*)';/.exec(policy)[1];
+    await expect(page.locator('#exelearningobject')).toHaveAttribute('allow', allow);
+
+    await content(page).locator('#full').click();
+
+    await expect(content(page).locator('#screen')).toHaveText('fullscreen');
+    expect(await page.evaluate(() => document.fullscreenElement && document.fullscreenElement.id)).toBe('exelearningobject');
 });
 
 test('opening the editor stops playback and the same package can play again', async ({ page }) => {

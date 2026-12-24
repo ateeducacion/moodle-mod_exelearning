@@ -248,3 +248,16 @@ del borrador. Moodle conserva los permisos, la entrega de las revisiones
 publicadas y el seguimiento. El servidor confirma el número del intento y
 conserva en sesión un acuse por vista para evitar que un reintento tardío
 sustituya a la respuesta más reciente.
+
+## Actualización del borrador del 23 de diciembre de 2026
+
+Con el artefacto de medios 1.2.0-rc.3 (capacidad `inline-slot-v2`) cambia un punto de
+la actualización anterior, el del panel, y se añade otro, el de la pantalla completa.
+
+- El vídeo que maneja un iDevice (el vídeo interactivo y los juegos de preguntas con
+  YouTube) deja el panel: la página de la actividad lo coloca sobre el marco, en la zona
+  de vídeo del propio iDevice. El panel queda para el vídeo que no tiene sitio en el
+  paquete.
+- El marco del paquete lleva `allow="fullscreen *"`. El botón de pantalla completa de un
+  juego la pide desde dentro del paquete, que no tiene origen, y Firefox y Safari la
+  niegan cuando el permiso se refiere al origen de la dirección del marco.

@@ -106,8 +106,9 @@
     color: #6a737d;
 }
 
-/* The package frame and, while one is open, the external video this page plays for it
-   (js/external_media_boot.js). Narrow screens: the video above the activity. */
+/* The package frame and, while it is open, the panel for an external video that has no
+   place over the frame (js/external_media_boot.js). Narrow screens: the panel above the
+   activity. */
 .exelearning-stage {
     display: flex;
     flex-direction: column-reverse;
@@ -152,8 +153,9 @@
     font-size: 0.875rem;
 }
 
-/* Fullscreen shows the stage, not the frame alone: the video panel stays with the
-   package, so a question and the player it paused are both on screen. */
+/* Fullscreen shows the stage, not the frame alone: the players this page lays over the
+   frame and the video panel stay with the package, so a question and the player it
+   paused are both on screen. */
 .exelearning-stage:fullscreen {
     box-sizing: border-box;
     width: 100%;

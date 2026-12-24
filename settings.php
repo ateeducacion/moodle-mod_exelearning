@@ -78,8 +78,9 @@ if ($ADMIN->fulltree) {
         ]
     ));
 
-    // External-embed policy: what the activity page shows beside the package when the learner
-    // asks. 'strict' (default) is the video providers the vendored media bundle knows, from an
+    // External-embed policy: what external media the activity page shows for the package when
+    // the learner asks, in place over the frame or, failing that, in the panel beside it.
+    // 'strict' (default) is the video providers the vendored media bundle knows, from an
     // address the bundle rebuilds itself; 'open' is an explicit opt-in that also shows any
     // other cross-origin https page. An unset/invalid value is 'strict' in
     // player_iframe::embed_mode().

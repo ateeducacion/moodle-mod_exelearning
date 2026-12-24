@@ -33,7 +33,8 @@ namespace mod_exelearning\local\ui;
  * grant of its own (\mod_exelearning\local\content_grant), SCORM data crosses to the
  * page over a validated postMessage bridge (js/scorm_bridge_shim.js in the frame,
  * js/scorm_bridge_relay.js in the page, which keeps the session key and makes the
- * track.php request), and an external video plays in the page, beside the frame.
+ * track.php request), and an external video plays in the page, in a player laid over
+ * the frame.
  *
  * Kept here so the policy is unit-testable without rendering view.php. The decision and
  * what it weighs are in research/decisiones/adr/DEC-1-01.
@@ -100,7 +101,22 @@ final class player_iframe {
     }
 
     /**
-     * What the activity page agrees to show beside the package when the learner asks.
+     * Value of the allow attribute of the package iframe.
+     *
+     * The star: a bare `fullscreen` names the origin of the frame's address, and the
+     * package has none. Chromium grants it either way, Firefox and Safari only like this,
+     * and a game's own fullscreen button asks from inside the package.
+     *
+     * @return string The features the frame permits and to which origins.
+     */
+    public static function allow_features(): string {
+        return 'fullscreen *';
+    }
+
+    /**
+     * What external media the activity page agrees to show for the package when the
+     * learner asks. The page shows it in place, in a player laid over the frame; the panel
+     * beside the frame is the fallback for media that has no place in the package.
      * 'strict' (default) is the video providers the vendored media bundle knows, each
      * shown from an address the bundle rebuilds itself; 'open' is an explicit opt-in that
      * also shows any other cross-origin https page (framed by the page, so the same-origin

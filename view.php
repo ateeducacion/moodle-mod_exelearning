@@ -457,8 +457,8 @@ if (!$mainfile) {
         ],
     ], 'window.exeScormBridge.init(%s);');
 
-    // Core's media host places ordinary videos in their original slot and
-    // interactive videos in the adjacent panel. No provider SDK runs here.
+    // Core's media host places ordinary videos in their original slot and the video
+    // an iDevice drives in the iDevice's own video area. No provider SDK runs here.
     $externalmedia = file_get_contents(__DIR__ . '/js/exe_external_media/exe-external-media-host.min.js');
     $embedcfg = json_encode([
         // Which providers there are is the bundle's to know; the site says only
@@ -485,9 +485,9 @@ if (!$mainfile) {
 
     // Fullscreen control (issue #13 #6, DEC-13-03): a right-aligned button above the
     // player. amd/src/fullscreen.js drives the Fullscreen API (and falls back to
-    // vendor-prefixed methods) on the stage, not on the frame alone: the panel an
-    // external video plays in is part of the activity, and a question in the package
-    // and the player it paused must both stay on screen.
+    // vendor-prefixed methods) on the stage, not on the frame alone: an external
+    // video plays in this page, over the frame or in the panel, and it must stay on
+    // screen and within reach together with the package.
     echo html_writer::div(
         html_writer::tag(
             'button',
@@ -518,7 +518,7 @@ if (!$mainfile) {
         ['id' => 'exelearning-grant-expired', 'role' => 'alert', 'style' => 'display:none;']
     );
 
-    // Keep the frame, status and interactive video panel together in fullscreen.
+    // Keep the frame, status, the players over the frame and the video panel together in fullscreen.
     echo html_writer::start_div('exelearning-stage', ['id' => 'exelearning-stage']);
     // Filled and shown by js/scorm_bridge_relay.js when a result could not be saved.
     // Inside the stage, so it is on screen in fullscreen too.
@@ -539,7 +539,7 @@ if (!$mainfile) {
         'title'  => format_string($exelearning->name),
         'width'  => '100%',
         'height' => '650',
-        'allow'  => 'fullscreen',
+        'allow'  => \mod_exelearning\local\ui\player_iframe::allow_features(),
         'sandbox' => \mod_exelearning\local\ui\player_iframe::sandbox_tokens(),
         'style'  => 'border: 1px solid var(--bs-border-color, #dee2e6); border-radius: .5rem;',
     ]);

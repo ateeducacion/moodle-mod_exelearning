@@ -1,21 +1,22 @@
 {
-    "libraryVersion": "1.2.0-rc.2",
+    "libraryVersion": "1.2.0-rc.3",
     "protocolVersion": 1,
     "capabilities": [
         "inline-slot-v1",
+        "inline-slot-v2",
         "viewer-lifecycle-v1"
     ],
     "files": {
         "child": {
             "path": "exe-external-media-child.min.js",
-            "sha256": "9ddd0d7260328e7365bd54d1ca966cb066a3e80a9392e6ff803891ddf21552da",
-            "bytes": 21340
+            "sha256": "9e93a2516685bd224a11f33766e07d2f36c5e89d4aaf26e94042d9662822ca6d",
+            "bytes": 24975
         },
         "host": {
             "path": "exe-external-media-host.min.js",
-            "sha256": "752772bf7cae1fae189f63a24f3a7bca0fe2c9ab2366da97455c4a61a58e6b5f",
-            "bytes": 25776
+            "sha256": "898c6aaf785a781027a1825212a6e286fe6da7bacdf8db96966e789b1b25d55b",
+            "bytes": 29935
         }
     },
-    "buildHash": "1c1452ddea048be2e12fac993c14727cc022de6f7f8904dab69c78494067d519"
+    "buildHash": "797e815cd079971364f6abc810fac7025c7245cd9bf35432b5a7e53b072dc231"
 }

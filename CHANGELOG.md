@@ -6,7 +6,7 @@ User-visible changes per release. Each version matches a [GitHub release](https:
 
 ### Added
 
-- External videos embedded in a package (YouTube, Vimeo, Dailymotion, EducaMadrid) play in a panel beside the package when the learner presses Play. Nothing is requested from the provider before that. A new setting, "External embed policy", decides whether anything else may be shown
+- External videos embedded in a package (YouTube, Vimeo, Dailymotion, EducaMadrid) play in their place in the package when the learner presses Play. Nothing is requested from the provider before that. A new setting, "External embed policy", decides whether anything else may be shown
 - The embedded editor's preview can run the author's own scripts, in an isolated frame that Moodle serves. It needs an editor build that has that preview
 - When a learner's results cannot be saved, the activity page says so and offers to try again. Until now the failure was silent
 
