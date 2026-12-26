@@ -145,6 +145,14 @@ by core.
 | `package` | `package/0` (itemid = revision) | **teachers only** | raw ELPX source |
 | `intro` | core-managed | viewers | activity description |
 
+The package frame does not use `pluginfile.php`: it has no origin and sends no session
+cookie, so it reads the `content` area through `content.php` with a grant in its URL
+(`\mod_exelearning\local\content_grant`, `docs/TRACKING.md`). `content.php` logs the
+viewer in from the grant, for that request only and with no session, and then calls the
+same `exelearning_pluginfile()`: the checks below apply to it unchanged. The grant opens
+the `content` area of one activity at one revision and nothing else; the `package` area
+is refused there whatever the viewer's capabilities.
+
 Access control (all requests):
 
 1. Require `CONTEXT_MODULE`, else refuse (`exelearning_pluginfile()`, `lib.php:497-499`).

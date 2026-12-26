@@ -39,6 +39,7 @@
     },
     {
       "step": "setConfigs",
+      "comment": "Display and debug settings only. When the Playground cannot serve an opaque frame, Moodle shows a notice.",
       "configs": [
         { "name": "editormode",   "value": "embedded",      "plugin": "exelearning" },
         { "name": "display",      "value": "1",             "plugin": "exelearning" },

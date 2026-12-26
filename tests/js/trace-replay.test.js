@@ -64,12 +64,12 @@ describe('trace replay: multi-page suspend_data slot collision (S6)', () => {
         console.log('[trace-replay] posts     : ' + result.posts.length);
     });
 
-    it('replays the whole trace and POSTs at least once', () => {
+    it('replays the whole trace and hands a score buffer to the relay', () => {
         expect(result.calls.map((c) => c.method)).toEqual(
             trace.scorm.slice().sort((a, b) => a.seq - b.seq).map((c) => c.method)
         );
         expect(result.posts.length).toBeGreaterThan(0);
-        expect(result.posts[0].method).toBe('POST');
+        expect(result.posts[0].body).toMatchObject({ cmi: expect.any(Object), itemscores: expect.any(Object) });
     });
 
     it('grades every item the learner actually answered', () => {

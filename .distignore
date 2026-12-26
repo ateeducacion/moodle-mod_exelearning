@@ -34,6 +34,13 @@ package-lock.json
 vitest.config.mjs
 tests/js/*
 
+# Browser tests of the external-media bundles (Playwright): development only.
+# test-results/ is where a run leaves its traces: gitignored, but git ls-files -o
+# would still pick it up.
+playwright-embed.config.cjs
+tests/e2e/*
+test-results
+
 # Internal documentation (README.md and CHANGELOG.md are shipped). docs/ is
 # developer/maintainer material (architecture notes, audits, internal decision
 # references) with no runtime role — administrators read the README and the

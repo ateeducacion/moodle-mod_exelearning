@@ -15,10 +15,7 @@
 
 // Resilience script inlined by editor/index.php (exelearning/exelearning issue 2476).
 //
-// The editor's preview needs its preview-sw.js: without it the preview falls back
-// to a blob: URL where the theme CSS url(...) images (navigation icons, sprites)
-// cannot resolve. The editor already handles a failed registration itself, so the
-// bootstrap must leave navigator.serviceWorker.register untouched.
+// Worker registration belongs to the editor. Only explicit saves upload a project.
 const fs = require('fs');
 const path = require('path');
 
@@ -34,7 +31,40 @@ function runBootstrap(window) {
     new Function('window', 'navigator', block)(window, window.navigator);
 }
 
-describe('editor bootstrap: preview service worker', () => {
+describe('editor bootstrap', () => {
+    it('keeps the save settings in Moodle and supplies the project URL to the editor', () => {
+        const source = fs.readFileSync(path.join(__dirname, '../../editor/index.php'), 'utf8');
+        expect(source).toContain("'initialProjectUrl'");
+        expect(source).not.toContain("'saveUrl'");
+        expect(source).not.toContain('__MOODLE_EXE_CONFIG__');
+        const host = fs.readFileSync(path.join(__dirname, '../../view.php'), 'utf8');
+        expect(host).toContain("'data-saveurl'");
+        expect(source).toContain('Referrer-Policy: strict-origin');
+        expect(source).not.toMatch(/previewSnapshot|previewHttp|preview_session\.php|\/preview\.php/);
+    });
+
+    it('forwards only save shortcuts to the configured parent', () => {
+        const script = fs.readFileSync(path.join(__dirname, '../../js/moodle_exe_bridge.js'), 'utf8');
+        const parent = {postMessage: vi.fn()};
+        const document = {addEventListener: vi.fn()};
+        const origin = 'https://school.example';
+        const init = new Function('window', 'document', script);
+        init({parent}, document);
+        expect(document.addEventListener).not.toHaveBeenCalled();
+        init({parent, __EXE_EMBEDDING_CONFIG__: {parentOrigin: origin}}, document);
+        const [type, onKey] = document.addEventListener.mock.calls[0];
+        expect(type).toBe('keydown');
+        const preventDefault = vi.fn();
+        onKey({key: 's', preventDefault});
+        onKey({ctrlKey: true, key: 'p', preventDefault});
+        expect(parent.postMessage).not.toHaveBeenCalled();
+        onKey({ctrlKey: true, key: 's', preventDefault});
+        onKey({metaKey: true, key: 'S', preventDefault});
+        expect(preventDefault).toHaveBeenCalledTimes(2);
+        expect(parent.postMessage).toHaveBeenCalledTimes(2);
+        expect(parent.postMessage).toHaveBeenCalledWith({source: 'exeweb-editor', type: 'request-save'}, origin);
+    });
+
     it('leaves navigator.serviceWorker.register to the editor', () => {
         const register = vi.fn();
         const window = { navigator: { serviceWorker: { register } } };

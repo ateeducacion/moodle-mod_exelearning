@@ -30,18 +30,6 @@ use mod_exelearning\local\embedded_editor_source_resolver as resolver;
  */
 final class embedded_editor_source_resolver_test extends advanced_testcase {
     /**
-     * Build a minimal valid static editor layout (index.html + one asset dir).
-     *
-     * @param string $dir Absolute path to populate.
-     * @return void
-     */
-    private function make_valid_editor(string $dir): void {
-        make_writable_directory($dir);
-        make_writable_directory($dir . '/app');
-        file_put_contents($dir . '/index.html', '<!doctype html><title>editor</title>');
-    }
-
-    /**
      * Point the resolver at a bundled directory for this test.
      *
      * The override lives in $CFG, so resetAfterTest() restores the real
@@ -56,9 +44,9 @@ final class embedded_editor_source_resolver_test extends advanced_testcase {
     }
 
     /**
-     * validate_editor_dir() requires both index.html and an expected asset dir.
+     * Older builds with an index and assets but no isolated preview must be refused.
      */
-    public function test_validate_editor_dir_requires_index_and_asset_dir(): void {
+    public function test_editor_requires_local_preview_and_viewer_manifest(): void {
         $base = make_temp_directory('mod_exelearning/resolver-' . uniqid());
 
         // A non-existent directory is invalid.
@@ -70,15 +58,25 @@ final class embedded_editor_source_resolver_test extends advanced_testcase {
         file_put_contents($noassets . '/index.html', 'x');
         $this->assertFalse(resolver::validate_editor_dir($noassets));
 
-        // An asset dir present but no index.html is invalid.
-        $noindex = $base . '/noindex';
-        make_writable_directory($noindex . '/libs');
-        $this->assertFalse(resolver::validate_editor_dir($noindex));
+        // An index and static assets alone (as in v4.0.6) are insufficient.
+        make_writable_directory($noassets . '/app');
+        file_put_contents($noassets . '/app/app.bundle.js', 'x');
+        $this->assertFalse(resolver::validate_editor_dir($noassets));
 
-        // An index.html plus one of app/libs/files is valid.
         $valid = $base . '/valid';
-        $this->make_valid_editor($valid);
+        $this->getDataGenerator()->get_plugin_generator('mod_exelearning')->create_bundled_editor($valid);
         $this->assertTrue(resolver::validate_editor_dir($valid));
+
+        // A broken unpack must fail closed even if two of three files exist.
+        $files = ['index.html', 'app/preview.html', 'app/common/exe_external_media/dist/exe-external-media.manifest.json'];
+        foreach ($files as $file) {
+            $path = $valid . '/' . $file;
+            rename($path, $path . '.bak');
+            $this->assertFalse(resolver::validate_editor_dir($valid), $file);
+            file_put_contents($path, '');
+            $this->assertFalse(resolver::validate_editor_dir($valid), $file);
+            rename($path . '.bak', $path);
+        }
 
         remove_dir($base);
     }
@@ -90,7 +88,7 @@ final class embedded_editor_source_resolver_test extends advanced_testcase {
         $this->resetAfterTest();
 
         $dir = make_temp_directory('mod_exelearning/resolver-' . uniqid()) . '/static';
-        $this->make_valid_editor($dir);
+        $this->getDataGenerator()->get_plugin_generator('mod_exelearning')->create_bundled_editor($dir);
         $this->override_bundled_dir($dir);
 
         $this->assertTrue(resolver::is_available());
@@ -141,7 +139,7 @@ final class embedded_editor_source_resolver_test extends advanced_testcase {
 
         // Plant a perfectly valid editor where the removed installer used to put it.
         $staledir = $CFG->dataroot . '/mod_exelearning/embedded_editor';
-        $this->make_valid_editor($staledir);
+        $this->getDataGenerator()->get_plugin_generator('mod_exelearning')->create_bundled_editor($staledir);
 
         // No bundled source available.
         $this->override_bundled_dir(
@@ -163,7 +161,7 @@ final class embedded_editor_source_resolver_test extends advanced_testcase {
      */
     private function use_editor_with_locales(array $locales): void {
         $dir = make_temp_directory('mod_exelearning/resolver-' . uniqid()) . '/static';
-        $this->make_valid_editor($dir);
+        $this->getDataGenerator()->get_plugin_generator('mod_exelearning')->create_bundled_editor($dir);
         make_writable_directory($dir . '/app/common/i18n');
         foreach ($locales as $locale) {
             file_put_contents($dir . '/app/common/i18n/common_i18n.' . $locale . '.js', '');

@@ -68,8 +68,14 @@ final class scorm_injector_test extends advanced_testcase {
         $contextid = (int) \context_module::instance($cm->cmid)->id;
         $revision = 1;
 
-        // Root page, nested page and a non-HTML asset.
-        $this->put_html($contextid, $revision, '/', 'index.html', '<html><head><title>x</title></head><body></body></html>');
+        // Root page (with a script of its own), nested page and a non-HTML asset.
+        $this->put_html(
+            $contextid,
+            $revision,
+            '/',
+            'index.html',
+            '<html><head><title>x</title><script src="libs/common.js"></script></head><body></body></html>'
+        );
         $this->put_html($contextid, $revision, '/html/', 'page.html', '<html><head></head><body></body></html>');
         $this->put_html($contextid, $revision, '/css/', 'style.css', 'body{}');
 
@@ -84,9 +90,23 @@ final class scorm_injector_test extends advanced_testcase {
         $this->assertStringContainsString('<script src="libs/SCORM_API_wrapper.js"></script>', $index);
         $this->assertStringContainsString('pipwerks.SCORM.init()', $index);
 
+        // The external-media child is put in too (it carries no policy: the activity page decides).
+        $this->assertStringContainsString('<!-- mod_exelearning:external-media -->', $index);
+        $this->assertStringContainsString('<script src="libs/exe-external-media-child.min.js"></script>', $index);
+        // It is the first script of the page: it gives the opaque frame the web storage
+        // that the package's own scripts read as they load, and the bridge has none to give.
+        preg_match('~<script\b[^>]*\bsrc="([^"]*)"~', $index, $first);
+        $this->assertSame('libs/exe-external-media-child.min.js', $first[1]);
+        $this->assertLessThan(strpos($index, 'libs/common.js'), strpos($index, 'libs/exe_scorm_bridge.js'));
+        // The bridge defines window.API before the pipwerks wrapper looks for it: the
+        // wrapper takes the API of its own window first, and without one it would reach
+        // for the parent, which an opaque frame may not read.
+        $this->assertLessThan(strpos($index, 'libs/SCORM_API_wrapper.js'), strpos($index, 'libs/exe_scorm_bridge.js'));
+
         // Nested page: relative path climbs one level (../libs/...).
         $page = $fs->get_file($contextid, 'mod_exelearning', 'content', $revision, '/html/', 'page.html')->get_content();
         $this->assertStringContainsString('<script src="../libs/SCORM_API_wrapper.js"></script>', $page);
+        $this->assertStringContainsString('<script src="../libs/exe-external-media-child.min.js"></script>', $page);
 
         // Non-HTML asset is untouched.
         $css = $fs->get_file($contextid, 'mod_exelearning', 'content', $revision, '/css/', 'style.css')->get_content();

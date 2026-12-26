@@ -366,6 +366,25 @@ final class package_test extends advanced_testcase {
     }
 
     /**
+     * The rubric editor escapes JSON without the XOR step used by games.
+     */
+    public function test_rubric_only_reports_an_enabled_score(): void {
+        $this->resetAfterTest();
+
+        $rows = [];
+        foreach ([0, 1, 2] as $flag) {
+            $payload = rawurlencode('{"typeGame":"Rubric","isScorm":' . $flag . '}');
+            $div = '<div class="exe-rubrics-DataGame js-hidden" data-evaluationb="true">' . $payload . '</div>';
+            $rows[] = ['p1', 'rubric-' . $flag, 'rubric', '<htmlView>' . htmlspecialchars($div) . '</htmlView>'];
+        }
+
+        $detected = $this->detect($rows);
+        $this->assertArrayNotHasKey('rubric-0', $detected);
+        $this->assertArrayHasKey('rubric-1', $detected);
+        $this->assertArrayHasKey('rubric-2', $detected);
+    }
+
+    /**
      * The "exe-game" family (guess, discover, identify, classify, quick-questions,
      * …) stores its whole config — including isScorm — encrypted inside a hidden
      * `*-DataGame` div in the htmlView, with empty jsonProperties and no plain

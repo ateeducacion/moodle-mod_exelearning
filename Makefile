@@ -265,14 +265,17 @@ check-release-version:
 	fi
 	bash scripts/check-version.sh --release "$(RELEASE)"
 
+# Update the independent pin when copying a reviewed build from eXeLearning core.
+.PHONY: verify-player
+verify-player:
+	@node js/exe_external_media/verify.mjs js/exe_external_media --build-hash 797e815cd079971364f6abc810fac7025c7245cd9bf35432b5a7e53b072dc231
+
 # Create a distributable ZIP package
 # Usage: make package RELEASE=4.0.3
 # The Moodle version is NOT generated here: version.php ships exactly as
 # committed (DEC-111-01); check-release-version validates it first. Delegates to
-# scripts/package.sh, which uses only git ("git archive") so it needs no
-# zip/rsync/python/php and works in Git Bash on Windows. The working tree is
-# never modified and the ZIP is rooted at the Moodle install folder
-# "exelearning/".
+# scripts/package.sh, which runs verify-player with Node.js and uses git
+# archive to build the ZIP rooted at "exelearning/" without editing sources.
 package: check-release-version
 	@command -v git >/dev/null 2>&1 || { echo "Error: git is required to build the package."; exit 1; }
 	@bash scripts/package.sh "$(RELEASE)" "$(PLUGIN_NAME)"
@@ -305,6 +308,7 @@ help:
 	@echo "  fetch-editor-source    - Download editor source from configured repo/ref"
 	@echo "  architecture-records   - Print the generated decision index"
 	@echo "  architecture-check     - Validate decision identifiers, metadata and references"
+	@echo "  verify-player          - Verify the viewer against the reviewed core build"
 	@echo "  package                - Create distributable ZIP (RELEASE=X.Y.Z required)"
 	@echo "  help                   - Display this help with available commands"
 

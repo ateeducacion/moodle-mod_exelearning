@@ -19,18 +19,17 @@ namespace mod_exelearning\fixtures;
 /**
  * A lock factory that lets something else take a lock first, once.
  *
- * Set as `$CFG->lock_factory` in a test, with a callback in $first: the next request
- * for a lock runs it before the lock is granted, as a request that won the lock would
- * have run. It extends a core factory so that it keeps whatever the lock_factory
- * interface asks of the Moodle version under test.
+ * Set as `$CFG->lock_factory` in a test. Register a callback by resource so the
+ * interruption happens when that lock is requested, regardless of the order in
+ * which the database returned the learners.
  *
  * @package    mod_exelearning
  * @copyright  2026 ATE (Área de Tecnología Educativa)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class interrupting_lock_factory extends \core\lock\file_lock_factory {
-    /** @var callable|null Called with the resource by the next request for a lock. */
-    public static $first = null;
+    /** @var callable[] One-shot callbacks keyed by lock resource. */
+    public static array $before = [];
 
     /**
      * Runs the callback waiting for a lock, then grants the lock.
@@ -41,10 +40,10 @@ class interrupting_lock_factory extends \core\lock\file_lock_factory {
      * @return \core\lock\lock|false
      */
     public function get_lock($resource, $timeout, $maxlifetime = 86400) {
-        $first = self::$first;
-        self::$first = null;
-        if ($first !== null) {
-            $first($resource);
+        $before = self::$before[$resource] ?? null;
+        unset(self::$before[$resource]);
+        if ($before !== null) {
+            $before($resource);
         }
         return parent::get_lock($resource, $timeout, $maxlifetime);
     }

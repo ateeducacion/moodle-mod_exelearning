@@ -96,6 +96,7 @@ final class editor_paths_test extends advanced_testcase {
         $this->assertFalse(editor_paths::is_entry_page($root . '/viewer/index.html', $root));
         $this->assertFalse(editor_paths::is_entry_page($root . '/index.js', $root));
         $this->assertFalse(editor_paths::is_entry_page($root . '/index.html.map', $root));
+        $this->assertFalse(editor_paths::is_entry_page($root . '/app/preview.html', $root));
         $this->assertFalse(editor_paths::is_entry_page($root . '/preview-sw.js', $root));
         $this->assertFalse(editor_paths::is_entry_page('/var/www/other/index.html', $root));
     }

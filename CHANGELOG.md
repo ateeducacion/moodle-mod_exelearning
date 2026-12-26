@@ -4,14 +4,28 @@ User-visible changes per release. Each version matches a [GitHub release](https:
 
 ## Unreleased
 
+### Added
+
+- External videos embedded in a package (YouTube, Vimeo, Dailymotion, EducaMadrid) play in their place in the package when the learner presses Play. Nothing is requested from the provider before that. A new setting, "External embed policy", decides whether anything else may be shown
+- The embedded editor's preview can run the author's own scripts, in an isolated frame that Moodle serves. It needs an editor build that has that preview
+- When a learner's results cannot be saved, the activity page says so and offers to try again. Until now the failure was silent
+
 ### Changed
 
 - Spanish strings are now the reviewed human translations instead of machine-translated placeholders
+- A package now runs isolated from Moodle: its scripts can no longer read or change the Moodle page, its cookies or the session. Scores are saved as before. A package's own data kept in the browser (for example the teacher-mode choice) no longer survives leaving the page. A new setting, "Content security policy profile", lets a site allow packages that load images, media or scripts from other sites
+- An Interactive Video whose video is on Mediateca EducaMadrid can be watched, but no longer asks its questions. Those with a YouTube video or a video file of the package keep them
+- Pages embedded from sites that are not a known video provider (GeoGebra, H5P, maps) and PDF files shown inside a page become links. The "External embed policy" setting can let the activity page show the embedded pages beside the package
+- A link of a package that opens a new tab opens the other site isolated too: its scripts cannot use cookies or storage, so a site that asks to log in may not work from there
+- Guests and visitors who are not logged in can no longer open an activity: they are told to log in
+- Access to a package's files ends when the viewer logs out, and within two hours otherwise
 
 ### Fixed
 
+- An embedded website in the package's content resources can load inside the course
 - Saving or synchronizing an activity and a learner submitting a score no longer make a hidden overall grade column visible again. With the overall grade model, hiding the column in the gradebook (or hiding it until a date) was silently undone by the next student submission or activity synchronization
 - Pages with JavaScript no longer hang when Moodle rebuilds its JavaScript cache on servers with output buffering on (the common php.ini default). The editor bridge script was shipped as an AMD module without being one, which corrupted the bundle Moodle sends to every page
+- Two answers to the same iDevice given within one second from two tabs no longer end with the earlier one when it arrives last
 - Deleting a student attempt asks for confirmation, so a stray click or a link prefetch can no longer discard grades
 - Uploading a style package no longer reports internal server details when it fails
 - The help text for "Graded activity" no longer claims that turning it off stops attempt tracking, which it never did

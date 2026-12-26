@@ -118,6 +118,7 @@ class package {
         'challenge',
         'padlock',
         'geogebra-activity',
+        'rubric',
     ];
 
     /** @var \stored_file ELPX zip stored in the 'package' filearea. */
@@ -401,7 +402,7 @@ class package {
      * the already-decoded jsonProperties/htmlView text the DOM gives us:
      *   1. `jsonProperties` plain JSON (trueorfalse, form, map, …);
      *   2. `htmlView` plain (interactive-video, dragdrop, …; flag may be nested);
-     *   3. `htmlView` encrypted `*-DataGame` div (the exe-game family).
+     *   3. `htmlView` encoded `*-DataGame` div (games and rubrics).
      *   4. `geogebra-activity`'s `auto-geogebra-scorm` class (issue #29; DEC-29-01).
      * The maximum flag wins so a plain `0` never shadows an encrypted `1`.
      *
@@ -464,7 +465,7 @@ class package {
     }
 
     /**
-     * Reads `isScorm` from the encrypted `*-DataGame` div(s) of a decoded htmlView.
+     * Reads `isScorm` from the encoded `*-DataGame` div(s) of a decoded htmlView.
      *
      * The "exe-game" iDevice family hides its whole config — including `isScorm` —
      * obfuscated inside a `<div class="…-DataGame …">`. Each game's `export/*.js`
@@ -495,7 +496,7 @@ class package {
     }
 
     /**
-     * Decrypts an eXeLearning `DataGame` payload back to its JSON source.
+     * Decodes the game or rubric JSON stored in an eXeLearning `DataGame` div.
      *
      * Mirrors eXeLearning's `decrypt()` (`libs/common.js`): apply a JavaScript
      * `unescape()` to recover the code points, then XOR each one with the fixed
@@ -503,10 +504,12 @@ class package {
      * (one code unit), so both are handled; any literal character left by
      * `escape()` is plain ASCII and maps to its byte value.
      *
-     * @param string $encoded The `escape()`-encoded, XOR-obfuscated div content.
+     * @param string $encoded The `escape()`-encoded div content, optionally XOR-obfuscated.
      * @return string The decrypted UTF-8 string (expected to be the game JSON).
      */
     private function decrypt_datagame(string $encoded): string {
+        // Rubrics use escape(JSON.stringify(data)) directly, so the opening brace is still %7B.
+        $key = strncasecmp($encoded, '%7B', 3) === 0 ? 0 : 146;
         $out = '';
         $len = strlen($encoded);
         $i = 0;
@@ -529,7 +532,7 @@ class package {
                 $codepoint = ord($encoded[$i]);
                 $i++;
             }
-            $out .= \core_text::code2utf8(146 ^ (int) $codepoint);
+            $out .= \core_text::code2utf8($key ^ (int) $codepoint);
         }
         return $out;
     }

@@ -40,6 +40,19 @@ class mod_exelearning_generator extends \testing_module_generator {
     const DEFAULT_FIXTURE = 'research/fixtures/elpx/actividad-evaluable.elpx';
 
     /**
+     * Create the minimum layout recognised by the bundled editor resolver.
+     *
+     * @param string $dir Absolute directory to populate.
+     */
+    public function create_bundled_editor(string $dir): void {
+        $media = '/app/common/exe_external_media/dist/exe-external-media.manifest.json';
+        make_writable_directory(dirname($dir . $media));
+        file_put_contents($dir . '/index.html', '<!doctype html><title>editor</title>');
+        file_put_contents($dir . '/app/preview.html', '<!doctype html><title>preview</title>');
+        copy(__DIR__ . '/../../js/exe_external_media/exe-external-media.manifest.json', $dir . $media);
+    }
+
+    /**
      * Create a new mod_exelearning instance backed by an ELPX package.
      *
      * Supported $record overrides (beyond the standard module fields):

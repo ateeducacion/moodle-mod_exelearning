@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <!-- Note: the eXeLearning static editor lives under dist/static/ but is NOT
      committed to the repository (see .gitignore); it is fetched at build/release
-     time or installed from GitHub by an admin. It is therefore NOT declared here,
+     time. It is therefore NOT declared here,
      because Moodle's `grunt ignorefiles` stats every <location> and aborts on a
      missing path, which breaks `moodle-plugin-ci install`. When dist/static/ is
      bundled into a release zip, scripts/package.sh stamps a dist/static
@@ -21,5 +21,20 @@
     <!-- Development runtime from eXeLearning main at 37922ad8586bb38974a6c32208ef940a1ea680fb; see SOURCE. -->
     <version>v0.0.0-alpha</version>
     <license>AGPL-3.0-or-later</license>
+  </library>
+  <!-- What the activity page and the packages load: the built pair of the eXeLearning
+       external-media library, vendored as eXeLearning core builds it and never patched
+       here (js/exe_external_media/verify.mjs checks both files against the manifest and
+       the dual-licence grant in CI). Both files are dual-licensed AGPL-3.0-or-later OR
+       GPL-3.0-or-later by their copyright holder, so this plugin distributes them under
+       GPLv3+ while eXeLearning ships the same files under AGPLv3+. Declared here because
+       they are an external component, not plugin-interface code. -->
+  <library>
+    <location>js/exe_external_media</location>
+    <name>eXeLearning external media (built bundle)</name>
+    <description>Host and child bundles built from https://github.com/ateeducacion/exelearning/tree/5a3156e9d388f277a70261aeef7b05c5f9afe04f. The workflow verifies the build hash and the individual file digests. view.php includes the host bundle and package_manager adds the child bundle to each package.</description>
+    <version>1.2.0-rc.3</version>
+    <license>GPLv3+</license>
+    <licenseversion>3.0+</licenseversion>
   </library>
 </libraries>

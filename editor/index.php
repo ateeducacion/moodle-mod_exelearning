@@ -89,19 +89,10 @@ $PAGE->set_heading($course->fullname);
 // Build the package URL for the editor to import.
 $packageurl = exelearning_get_package_url($exelearning, $context);
 
-// Build the save endpoint URL.
-$saveurl = new moodle_url('/mod/exelearning/editor/save.php');
-
 // Serve editor resources through static.php (slash arguments) to ensure
 // files are always accessible regardless of web server configuration.
 // Direct access to dist/static/ can fail on servers that block .zip, .md, etc.
 $editorbaseurl = $CFG->wwwroot . '/mod/exelearning/editor/static.php/' . $cm->id;
-
-// Embedded editing can be switched off site-wide (DEC-108-01); hiding the button
-// is not enough, a direct request to this bootstrap must be refused too.
-if (!exelearning_embedded_editor_enabled()) {
-    exelearning_editor_error_page(get_string('editordisabledbyadmin', 'mod_exelearning'));
-}
 
 // Read the editor template from the bundled installation (DEC-106-01).
 $editorindexsource = exelearning_get_embedded_editor_index_source();
@@ -112,6 +103,13 @@ if ($editorindexsource === null) {
         exelearning_editor_error_page(get_string('embeddednotinstalledcontactadmin', 'mod_exelearning'));
     }
 }
+
+// Embedded editing can be switched off site-wide (DEC-108-01); hiding the button
+// is not enough, a direct request to this bootstrap must be refused too.
+if (!exelearning_embedded_editor_enabled()) {
+    exelearning_editor_error_page(get_string('editordisabledbyadmin', 'mod_exelearning'));
+}
+
 $html = @file_get_contents($editorindexsource);
 if ($html === false || empty($html)) {
     exelearning_editor_error_page(get_string('editorreaderror', 'mod_exelearning'));
@@ -128,23 +126,12 @@ $html = preg_replace(
     $html
 );
 
-// Build Moodle configuration for the bridge script.
-$moodleconfig = json_encode([
-    'cmid' => $cm->id,
-    'contextid' => $context->id,
-    'sesskey' => sesskey(),
-    'packageUrl' => $packageurl ? $packageurl->out(false) : '',
-    'saveUrl' => $saveurl->out(false),
-    'activityName' => format_string($exelearning->name),
-    'wwwroot' => $CFG->wwwroot,
-    'editorBaseUrl' => $editorbaseurl,
-]);
-
 // Extract the origin (scheme + host) from wwwroot for postMessage trust.
 $parsedwwwroot = parse_url($CFG->wwwroot);
 $wwwrootorigin = $parsedwwwroot['scheme'] . '://' . $parsedwwwroot['host']
     . (!empty($parsedwwwroot['port']) ? ':' . $parsedwwwroot['port'] : '');
 
+// Draft previews use the editor's isolated local viewer (DEC-1-01).
 $embeddingconfig = json_encode([
     'basePath' => $editorbaseurl,
     'parentOrigin' => $wwwrootorigin,
@@ -182,7 +169,6 @@ $editorlocale = json_encode(
 // userStyles mirror survive every reset.
 $configscript = <<<EOT
 <script>
-    window.__MOODLE_EXE_CONFIG__ = $moodleconfig;
     window.__EXE_EMBEDDING_CONFIG__ = $embeddingconfig;
 
     // The static editor takes its UI language (menus and iDevice names) from
@@ -252,11 +238,7 @@ $configscript = <<<EOT
     // the Yjs theme bind and leaves the editor unresponsive. WP and Omeka-S
     // ship the same workaround: swallow 404s on .css / idevices URLs and
     // return an empty stylesheet so the editor keeps booting.
-    // Unlike those embedders, navigator.serviceWorker.register is deliberately
-    // left untouched: the preview renders through the editor's preview-sw.js,
-    // and without it the editor's blob: fallback loses the theme images
-    // (exelearning/exelearning issue 2476). The editor already catches a failed
-    // registration and falls back on its own, so no stub is needed.
+    // The editor manages its own workers and preview resources.
     (function() {
         var originalFetch = window.fetch;
         if (originalFetch) {
@@ -342,4 +324,8 @@ $html = str_replace('</body>', $bridgescript . "\n" . '</body>', $html);
 // Output the processed HTML.
 header('Content-Type: text/html; charset=utf-8');
 header('X-Frame-Options: SAMEORIGIN');
+// This page's address carries the sesskey, and the editor frames what the author wrote
+// (the preview): what it frames or requests learns the site's origin and no more. The
+// origin stays because video providers refuse a player that sends no referrer at all.
+header('Referrer-Policy: strict-origin');
 echo $html;
