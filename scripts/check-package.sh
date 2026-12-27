@@ -50,7 +50,7 @@ if [ ! -d dist/static ]; then
     FAKE_EDITOR=1
     mkdir -p dist/static/app
     echo '<!doctype html><title>editor</title>' > dist/static/index.html
-    echo 'fake' > dist/static/app/app.js
+    echo 'fake' > dist/static/app/app.bundle.js
 
     reject_editor() {
         if bash scripts/package.sh "$RELEASE" > /dev/null 2> "$WORK/editor.err"; then
@@ -60,6 +60,16 @@ if [ ! -d dist/static ]; then
         [ ! -f "$ZIP" ] || report "an incompatible editor must not leave a ZIP behind"
     }
     reject_editor app/preview.html
+    mkdir -p dist/static/app/embedding
+    for file in EmbeddingClient.js package-reader.min.js; do
+        reject_editor "app/embedding/$file"
+        echo 'fake' > "dist/static/app/embedding/$file"
+    done
+    reject_editor app/embedding/manifest.json
+    manifest=dist/static/app/embedding/manifest.json
+    echo '{"version":"v4","build":"old","capabilities":["REQUEST_SAVE"]}' > "$manifest"
+    reject_editor OPAQUE_PREVIEW
+    echo '{"version":"v4","build":"test","capabilities":["OPEN_FILE","REQUEST_SAVE","CONFIRM_SAVE","REQUEST_EXPORT","PROJECT_IMPORTED","THEME_REGISTRY_OVERRIDE","OPAQUE_PREVIEW"]}' > "$manifest"
     echo '<!doctype html><title>preview</title>' > dist/static/app/preview.html
     media=dist/static/app/common/exe_external_media/dist
     mkdir -p "$media"
@@ -147,7 +157,7 @@ done
 
 # 5) Runtime files that must ship.
 for required in README.md LICENSE thirdpartylibs.xml lib.php view.php lang/en/exelearning.php \
-        dist/static/app/preview.html dist/static/app/common/exe_external_media/dist/exe-external-media.manifest.json; do
+        dist/static/app/preview.html dist/static/app/embedding/manifest.json dist/static/app/common/exe_external_media/dist/exe-external-media.manifest.json; do
     [ -e "$PKG/$required" ] || report "$required is missing from the release ZIP"
 done
 

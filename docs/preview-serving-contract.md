@@ -22,7 +22,7 @@ API to serve this content. It needs no separate PHP content delivery library.
 1. Build the matching eXeLearning static editor first. The first core change
    selecting local opaque previews for embedded static editors was
    [e71f09c37](https://github.com/ateeducacion/exelearning/commit/e71f09c37d44b4652c11e39424a84b22b7606af0).
-   Use the complete editor at [f9f05a1f0](https://github.com/ateeducacion/exelearning/commit/f9f05a1f07417a0b24185c6d3e8bee4e07d9d09b)
+   Use the complete editor at [423dc8271](https://github.com/ateeducacion/exelearning/commit/423dc8271b57895b552db4c70554ca82e026ba05)
    or a release containing those changes. Check the version, build and supported
    messages in the editor's `app/embedding/manifest.json` against the ZIP being tested.
    Ctrl/Cmd+S must reach Moodle without
@@ -34,7 +34,7 @@ API to serve this content. It needs no separate PHP content delivery library.
 
    ```sh
    EXELEARNING_EDITOR_REPO_URL=https://github.com/ateeducacion/exelearning.git \
-   EXELEARNING_EDITOR_REF=f9f05a1f07417a0b24185c6d3e8bee4e07d9d09b \
+   EXELEARNING_EDITOR_REF=423dc8271b57895b552db4c70554ca82e026ba05 \
    EXELEARNING_EDITOR_REF_TYPE=branch make build-editor
    ```
 
@@ -44,8 +44,8 @@ API to serve this content. It needs no separate PHP content delivery library.
    release. Update `.editor-version` and the blueprint together via the normal
    release preparation PR. CI and packaging run `make verify-player` against
    the build hash pinned in `Makefile`. Packaging also requires the local preview
-   page and byte-for-byte matches of the editor's manifest, host and child with
-   that verified set.
+   page, the embedding modules and the capabilities listed by the shared verifier.
+   `make verify-editor` checks both media distributions against the reviewed build hash.
    There is no runtime download or build step for administrators.
 4. Replace the whole module directory and run Moodle's upgrade. For a test
    deployment that used the retired ZIP prototype, check that

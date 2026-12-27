@@ -266,9 +266,13 @@ check-release-version:
 	bash scripts/check-version.sh --release "$(RELEASE)"
 
 # Update the independent pin when copying a reviewed build from eXeLearning core.
-.PHONY: verify-player
+PLAYER_BUILD_HASH := 797e815cd079971364f6abc810fac7025c7245cd9bf35432b5a7e53b072dc231
+.PHONY: verify-player verify-editor
 verify-player:
-	@node js/exe_external_media/verify.mjs js/exe_external_media --build-hash 797e815cd079971364f6abc810fac7025c7245cd9bf35432b5a7e53b072dc231
+	@node js/exe_external_media/verify.mjs js/exe_external_media --build-hash $(PLAYER_BUILD_HASH)
+
+verify-editor: verify-player
+	@node js/exe_external_media/verify.mjs --editor dist/static --build-hash $(PLAYER_BUILD_HASH)
 
 # Create a distributable ZIP package
 # Usage: make package RELEASE=4.0.3

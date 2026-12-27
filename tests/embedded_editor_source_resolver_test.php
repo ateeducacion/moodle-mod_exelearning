@@ -67,8 +67,13 @@ final class embedded_editor_source_resolver_test extends advanced_testcase {
         $this->getDataGenerator()->get_plugin_generator('mod_exelearning')->create_bundled_editor($valid);
         $this->assertTrue(resolver::validate_editor_dir($valid));
 
-        // A broken unpack must fail closed even if two of three files exist.
-        $files = ['index.html', 'app/preview.html', 'app/common/exe_external_media/dist/exe-external-media.manifest.json'];
+        // A broken unpack must fail closed even if only one file is missing.
+        $files = [
+            'index.html',
+            'app/preview.html',
+            'app/embedding/manifest.json',
+            'app/common/exe_external_media/dist/exe-external-media.manifest.json',
+        ];
         foreach ($files as $file) {
             $path = $valid . '/' . $file;
             rename($path, $path . '.bak');

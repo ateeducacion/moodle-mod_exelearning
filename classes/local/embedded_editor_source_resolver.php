@@ -41,6 +41,7 @@ class embedded_editor_source_resolver {
     private const REQUIRED_FILES = [
         'index.html',
         'app/preview.html',
+        'app/embedding/manifest.json',
         'app/common/exe_external_media/dist/exe-external-media.manifest.json',
     ];
 

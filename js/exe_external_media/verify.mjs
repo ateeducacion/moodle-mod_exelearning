@@ -14,7 +14,7 @@
  * Deliberately dependency-free and plain ESM: it must run under `node` in a PHP plugin's
  * CI with no toolchain, no install step and no package.json.
  *
- *   node exe_external_media/verify.mjs [dir] [--build-hash <hash>]
+ *   node exe_external_media/verify.mjs [--editor] [dir] [--build-hash <hash>]
  *
  * INTEGRITY vs PROVENANCE. Without `--build-hash` this proves only that nothing was edited
  * after vendoring: a consistent forgery — file and digests changed together — is easy to
@@ -35,6 +35,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 export const MANIFEST_FILE = 'exe-external-media.manifest.json';
 
@@ -126,8 +127,38 @@ export function verifyVendoredArtifacts(dir, options = {}) {
     return problems;
 }
 
+/** Validate an extracted editor once, before packaging it with a host. */
+export function verifyEditor(dir, options = {}) {
+    const problems = verifyVendoredArtifacts(join(dir, 'app/common/exe_external_media/dist'), options);
+    for (const name of [
+        'index.html', 'app/app.bundle.js', 'app/preview.html',
+        'app/embedding/EmbeddingClient.js', 'app/embedding/package-reader.min.js',
+    ]) {
+        const file = statSync(join(dir, name), { throwIfNoEntry: false });
+        if (!file?.isFile() || !file.size) problems.push(`Missing or empty editor file: ${name}`);
+    }
+
+    let manifest;
+    try {
+        manifest = JSON.parse(readFileSync(join(dir, 'app/embedding/manifest.json'), 'utf8'));
+    } catch {
+        return [...problems, 'Missing or invalid app/embedding/manifest.json'];
+    }
+    if (!['version', 'build'].every(key => typeof manifest?.[key] === 'string' && manifest[key].trim())) {
+        problems.push('Missing editor version or build');
+    }
+    const capabilities = Array.isArray(manifest?.capabilities) ? manifest.capabilities : [];
+    for (const name of [
+        'OPEN_FILE', 'REQUEST_SAVE', 'CONFIRM_SAVE', 'REQUEST_EXPORT',
+        'PROJECT_IMPORTED', 'THEME_REGISTRY_OVERRIDE', 'OPAQUE_PREVIEW',
+    ]) {
+        if (!capabilities.includes(name)) problems.push(`Missing editor capability: ${name}`);
+    }
+    return problems;
+}
+
 /* c8 ignore start -- CLI wrapper; the behaviour above is what is tested */
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     const args = process.argv.slice(2);
     const hashIndex = args.indexOf('--build-hash');
     const expectBuildHash = hashIndex !== -1 ? args[hashIndex + 1] : undefined;
@@ -137,7 +168,8 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop()
     }
     const dir = args.find(a => !a.startsWith('--') && a !== expectBuildHash) ?? process.cwd();
 
-    const problems = verifyVendoredArtifacts(dir, { expectBuildHash });
+    const verify = args.includes('--editor') ? verifyEditor : verifyVendoredArtifacts;
+    const problems = verify(dir, { expectBuildHash });
     if (problems.length) {
         console.error(`[exe-external-media] ${dir} did NOT verify:`);
         for (const problem of problems) console.error(`  - ${problem}`);

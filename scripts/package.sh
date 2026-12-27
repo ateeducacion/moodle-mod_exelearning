@@ -50,15 +50,8 @@ editor_fail() {
     || editor_fail "dist/static/ is missing — the bundled editor has not been built."
 [ -s dist/static/index.html ] && [ -r dist/static/index.html ] \
     || editor_fail "dist/static/index.html is missing, empty or unreadable."
-[ -s dist/static/app/preview.html ] && [ -r dist/static/app/preview.html ] \
-    || editor_fail "This editor has no local isolated preview (app/preview.html)."
-# Verify the plugin's copy with its own checker, then compare the downloaded
-# editor as data. Never execute scripts from the editor during packaging.
-make verify-player
-for file in exe-external-media.manifest.json exe-external-media-{host,child}.min.js; do
-    cmp -s "js/exe_external_media/$file" "dist/static/app/common/exe_external_media/dist/$file" \
-        || editor_fail "Incompatible editor viewer ($file). Build the editor from the matching core release."
-done
+# Only execute the reviewed verifier in the plugin. The downloaded editor is data.
+make verify-editor
 EDITOR_VERSION="$(tr -d ' \t\r\n' < .editor-version 2>/dev/null || true)"
 EDITOR_VERSION="${EDITOR_VERSION#v}"
 [ -n "$EDITOR_VERSION" ] \

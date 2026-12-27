@@ -114,46 +114,6 @@ const persistUpdatedPackageUrl = (newUrl) => {
 };
 
 /**
- * Rewrite the revision segment of a content URL and add a cache buster.
- *
- * @param {string} url The original content URL.
- * @param {number|string} revision The new revision number.
- * @returns {string} The updated URL, or the original if it cannot be rewritten.
- */
-const updateContentUrlRevision = (url, revision) => {
-    if (!url || !revision) {
-        return url;
-    }
-    const normalizedRevision = String(revision).replace(/[^0-9]/g, '');
-    if (!normalizedRevision) {
-        return url;
-    }
-    const updated = url.replace(/(\/mod_exelearning\/content\/)(\d+)(\/)/, `$1${normalizedRevision}$3`);
-    if (updated === url) {
-        return url;
-    }
-    const separator = updated.includes('?') ? '&' : '?';
-    return `${updated}${separator}v=${normalizedRevision}-${Date.now()}`;
-};
-
-/**
- * Refresh the activity content iframe so it points at the new revision.
- *
- * @param {number|string} revision The new revision number.
- * @returns {void}
- */
-const refreshActivityIframe = (revision) => {
-    const activityIframe = document.getElementById('exelearningobject');
-    if (!activityIframe || !activityIframe.src) {
-        return;
-    }
-    const refreshedSrc = updateContentUrlRevision(activityIframe.src, revision);
-    if (refreshedSrc && refreshedSrc !== activityIframe.src) {
-        activityIframe.src = refreshedSrc;
-    }
-};
-
-/**
  * Set the save button label from a language string, with a fallback.
  *
  * @param {string} key The language string key.
@@ -360,7 +320,6 @@ const uploadExportedFile = async(payload) => {
 
     const updatedPackageUrl = updatePackageUrlRevision(session.packageUrl, result.revision);
     persistUpdatedPackageUrl(updatedPackageUrl);
-    refreshActivityIframe(result.revision);
 
     hasUnsavedChanges = false;
     await setSaveLabel('savedsuccess', 'Saved successfully');

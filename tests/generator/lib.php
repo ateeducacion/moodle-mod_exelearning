@@ -47,6 +47,8 @@ class mod_exelearning_generator extends \testing_module_generator {
     public function create_bundled_editor(string $dir): void {
         $media = '/app/common/exe_external_media/dist/exe-external-media.manifest.json';
         make_writable_directory(dirname($dir . $media));
+        make_writable_directory($dir . '/app/embedding');
+        file_put_contents($dir . '/app/embedding/manifest.json', '{"capabilities":["OPAQUE_PREVIEW"]}');
         file_put_contents($dir . '/index.html', '<!doctype html><title>editor</title>');
         file_put_contents($dir . '/app/preview.html', '<!doctype html><title>preview</title>');
         copy(__DIR__ . '/../../js/exe_external_media/exe-external-media.manifest.json', $dir . $media);

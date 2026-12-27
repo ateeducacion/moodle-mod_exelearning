@@ -142,16 +142,10 @@ $embeddingconfig = json_encode([
         'saveButton' => true,
         'userMenu' => true,
     ],
+    'themeRegistryOverride' => \mod_exelearning\local\styles_service::build_theme_registry_override(),
     'platform' => 'moodle',
     'pluginVersion' => get_config('mod_exelearning', 'version'),
 ]);
-
-// Approved style registry consumed by the editor's themeRegistryOverride
-// hook (see exelearning/exelearning#1722). Filters built-ins, appends
-// admin-uploaded styles, and blocks install-from-content paths.
-$themeoverride = json_encode(
-    \mod_exelearning\local\styles_service::build_theme_registry_override()
-);
 
 // Editor UI locale matching the Moodle user's current language (null when the
 // bundled editor does not ship it).
@@ -160,13 +154,6 @@ $editorlocale = json_encode(
 );
 
 // Inject configuration scripts before </head>.
-// The static editor boot sequence reassigns window.eXeLearning and
-// window.eXeLearning.config repeatedly (the inline script in index.html
-// resets the whole object, and app.bundle.js later parses 'config' from a
-// JSON string back into an object), so a plain assignment of
-// themeRegistryOverride never reaches the editor. Wrap the injection in a
-// self-restoring defineProperty getter/setter so the override and the
-// userStyles mirror survive every reset.
 $configscript = <<<EOT
 <script>
     window.__EXE_EMBEDDING_CONFIG__ = $embeddingconfig;
@@ -191,45 +178,6 @@ $configscript = <<<EOT
             localStorage.setItem("exe_user_preferences", JSON.stringify(prefs));
         } catch (e) {
             // Corrupt or blocked storage: keep the editor's own language.
-        }
-    })();
-
-    (function() {
-        var OVERRIDE = $themeoverride;
-        function injectConfig(cfg) {
-            if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) return cfg;
-            cfg.themeRegistryOverride = OVERRIDE;
-            // Mirror blockImportInstall onto the pre-existing userStyles
-            // flag (ONLINE_THEMES_INSTALL) so the install-from-project
-            // modal is also suppressed end-to-end.
-            cfg.userStyles = OVERRIDE && OVERRIDE.blockImportInstall ? 0 : 1;
-            return cfg;
-        }
-        function trapConfig(target) {
-            if (!target || typeof target !== "object") return;
-            var stored = injectConfig(target.config);
-            try {
-                Object.defineProperty(target, "config", {
-                    configurable: true,
-                    enumerable: true,
-                    get: function() { return stored; },
-                    set: function(v) { stored = injectConfig(v); }
-                });
-            } catch (e) {
-                target.config = stored;
-            }
-        }
-        var rootValue = window.eXeLearning;
-        trapConfig(rootValue);
-        try {
-            Object.defineProperty(window, "eXeLearning", {
-                configurable: true,
-                get: function() { return rootValue; },
-                set: function(v) { rootValue = v; trapConfig(v); }
-            });
-        } catch (e) {
-            window.eXeLearning = rootValue || {};
-            trapConfig(window.eXeLearning);
         }
     })();
 
