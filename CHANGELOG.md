@@ -23,6 +23,8 @@ User-visible changes per release. Each version matches a [GitHub release](https:
 ### Fixed
 
 - An embedded website in the package's content resources can load inside the course
+- Rubrics marked as graded now get their column in the gradebook. They were the only activity that was not detected
+- Rubrics, adaptive quizzes, 3DMol and electrical circuits are shown by their name, not by an internal code
 - Saving or synchronizing an activity and a learner submitting a score no longer make a hidden overall grade column visible again. With the overall grade model, hiding the column in the gradebook (or hiding it until a date) was silently undone by the next student submission or activity synchronization
 - Pages with JavaScript no longer hang when Moodle rebuilds its JavaScript cache on servers with output buffering on (the common php.ini default). The editor bridge script was shipped as an AMD module without being one, which corrupted the bundle Moodle sends to every page
 - Two answers to the same iDevice given within one second from two tabs no longer end with the earlier one when it arrives last
