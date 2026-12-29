@@ -88,9 +88,11 @@ Conserva el origen opaco y carece de acceso a la página de Moodle, sus cookies 
 su almacenamiento. El paquete tampoco puede abrir ventanas, mostrar diálogos
 modales ni desplazar la navegación de la página principal.
 
-Cada documento del paquete que un navegador puede abrir y ejecutar (HTML, XHTML, SVG,
-XML) se envía además con una cabecera `Content-Security-Policy` cuya directiva `sandbox`
-repite esos tokens: abierto por su URL fuera del iframe, sigue sin origen. La misma
+Cada fichero del paquete, salvo los PDF, se envía además con una cabecera
+`Content-Security-Policy` cuya directiva `sandbox` repite esos tokens: abierto por su URL
+fuera del iframe, sigue sin origen. El nombre no dice qué ficheros abre un navegador como
+documento, porque Moodle lee el contenido de los que tienen una extensión que no conoce y
+puede enviarlos como HTML. La misma
 política no nombra el sitio como fuente: todas sus directivas, `connect-src` y
 `form-action` incluidas, nombran los ficheros del propio paquete
 (`…/mod/exelearning/content.php/`). Un documento sin origen puede seguir pidiendo cosas al

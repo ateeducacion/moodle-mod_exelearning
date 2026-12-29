@@ -221,10 +221,12 @@ final class player_iframe {
      * Referer header; and nosniff forces each file to be interpreted by its declared
      * Content-Type, so a package cannot smuggle executable HTML behind, e.g., a .pdf
      * path. The document-level Content-Security-Policy
-     * and Permissions-Policy are added for every type a browser runs script in: HTML, and
-     * also SVG and XML, which are documents too when opened by their own URL (through
-     * pluginfile.php that is the Moodle origin, with the session cookie). Subresources
-     * ignore them. The caller (exelearning_pluginfile) is just a header-emitting loop, since the
+     * and Permissions-Policy go with every file but a PDF. A browser runs script in HTML,
+     * SVG and XML opened by their own URL (through pluginfile.php that is the Moodle origin,
+     * with the session cookie), and the name does not say which files those are: Moodle
+     * reads the content of a file whose extension it does not know and may send it as
+     * HTML. Subresources ignore both headers, and a PDF is shown by the browser's own
+     * viewer. The caller (exelearning_pluginfile) is just a header-emitting loop, since the
      * package always renders opaque. Keeping the decision and the values here makes them
      * unit-testable (the pluginfile callback that emits them exits via send_stored_file
      * and cannot be unit-tested directly).
@@ -239,14 +241,18 @@ final class player_iframe {
             'Referrer-Policy' => 'no-referrer',
             'X-Content-Type-Options' => 'nosniff',
         ];
-        // CSP + Permissions-Policy are document-level: only meaningful on a file that the
-        // browser can open as a document and run script in.
-        if (preg_match('~\.(html?|xhtml?|xht|svg|xml)$~i', $filename)) {
-            $headers['Permissions-Policy'] = self::permissions_policy();
-            // An embedded website has an opaque course page as its parent, which cannot match 'self'.
-            $embedded = str_starts_with($filename, 'content/resources/') && preg_match('~\.x?html?$|\.xht$~i', $filename);
-            $headers['Content-Security-Policy'] = self::content_security_policy($wwwroot, $embedded);
+        if (preg_match('~\.pdf$~i', $filename)) {
+            return $headers;
         }
+        // CSP + Permissions-Policy are document-level, and any other file may reach the
+        // browser as a document.
+        $headers['Permissions-Policy'] = self::permissions_policy();
+        // An embedded website has an opaque course page as its parent, which cannot match 'self',
+        // and so has any file the course frames that is not one of its own pages.
+        $page = preg_match('~\.(html?|xhtml?|xht|svg|xml)$~i', $filename);
+        $embedded = !$page
+            || (str_starts_with($filename, 'content/resources/') && preg_match('~\.x?html?$|\.xht$~i', $filename));
+        $headers['Content-Security-Policy'] = self::content_security_policy($wwwroot, $embedded);
         return $headers;
     }
 }

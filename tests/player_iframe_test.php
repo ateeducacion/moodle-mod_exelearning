@@ -143,7 +143,7 @@ final class player_iframe_test extends advanced_testcase {
 
     /**
      * content_headers() emits Referrer-Policy + nosniff on every secure-mode file and adds
-     * the document-level CSP + Permissions-Policy for an HTML document, whose sources are
+     * the document-level CSP + Permissions-Policy to all but a PDF. The sources of the CSP are
      * under $CFG->wwwroot (a site in a subdirectory included). The package always renders
      * secure.
      */
@@ -162,12 +162,12 @@ final class player_iframe_test extends advanced_testcase {
         );
 
         // Secure + non-HTML subresource: the per-file headers still apply (the grant
-        // rides in the URL of CSS/JS too), but not the document-level CSP.
+        // rides in the URL of CSS/JS too). It ignores the document-level ones.
         $sub = player_iframe::content_headers('libs/base.css', 'https://moodle.example.net');
         $this->assertSame('no-referrer', $sub['Referrer-Policy']);
         $this->assertSame('nosniff', $sub['X-Content-Type-Options']);
-        $this->assertArrayNotHasKey('Content-Security-Policy', $sub);
-        $this->assertArrayNotHasKey('Permissions-Policy', $sub);
+        $this->assertArrayHasKey('Content-Security-Policy', $sub);
+        $this->assertArrayHasKey('Permissions-Policy', $sub);
 
         // A browser runs script in more than HTML: an SVG image or an XML document opened
         // by its own URL is a document too, on the Moodle origin with the session cookie.
@@ -185,12 +185,24 @@ final class player_iframe_test extends advanced_testcase {
             $this->assertStringNotContainsString('frame-ancestors', $headers['Content-Security-Policy'], $path);
             $this->assertStringContainsString('sandbox ' . player_iframe::sandbox_tokens(), $headers['Content-Security-Policy']);
         }
-        foreach (['img/photo.png', 'libs/common.js', 'doc.pdf', 'not-html.txt'] as $inert) {
-            $this->assertArrayNotHasKey(
-                'Content-Security-Policy',
-                player_iframe::content_headers($inert, 'https://moodle.example.net'),
-                $inert
-            );
+        // The name does not say which files are documents: Moodle reads the content of a
+        // file whose extension it does not know, and may send it as HTML.
+        $unnamed = ['page', 'page.unknown', 'data/sheet.xsl', 'img/photo.png', 'libs/common.js', 'not-html.txt',
+            'content/resources/clip.mp4', 'content/resources/notes'];
+        foreach ($unnamed as $path) {
+            $headers = player_iframe::content_headers($path, 'https://moodle.example.net');
+            $this->assertArrayHasKey('Permissions-Policy', $headers, $path);
+            $csp = $headers['Content-Security-Policy'];
+            $this->assertStringEndsWith('; sandbox ' . player_iframe::sandbox_tokens(), $csp, $path);
+            // The course page, which is opaque, may frame any of them.
+            $this->assertStringNotContainsString('frame-ancestors', $csp, $path);
+        }
+        // A PDF is shown by the browser's own viewer and runs no script on this origin.
+        foreach (['doc.pdf', 'content/resources/Manual.PDF'] as $pdf) {
+            $headers = player_iframe::content_headers($pdf, 'https://moodle.example.net');
+            $this->assertSame('nosniff', $headers['X-Content-Type-Options'], $pdf);
+            $this->assertArrayNotHasKey('Content-Security-Policy', $headers, $pdf);
+            $this->assertArrayNotHasKey('Permissions-Policy', $headers, $pdf);
         }
     }
 
