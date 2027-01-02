@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 #
-# Build a distributable ZIP for the mod_exelearning Moodle plugin using ONLY git.
+# Build a distributable ZIP for the mod_exelearning Moodle plugin.
 #
-# `git archive --format=zip` writes ZIPs natively, so this needs no zip, rsync,
-# python or php -- only git, which is guaranteed wherever the repo is cloned
-# (including Git Bash on Windows). The built editor under dist/static/ is
-# .gitignore'd (untracked), so it is staged into a throwaway index first.
+# Make and Node.js verify the viewer. Git stages the untracked editor in a
+# throwaway index and writes the ZIP with git archive.
 #
 # Usage: bash scripts/package.sh <RELEASE> [<PLUGIN_NAME>]
 #
@@ -50,10 +48,10 @@ editor_fail() {
 
 [ -d dist/static ] \
     || editor_fail "dist/static/ is missing — the bundled editor has not been built."
-[ -f dist/static/index.html ] && [ -r dist/static/index.html ] \
-    || editor_fail "dist/static/index.html is missing or unreadable."
-[ -d dist/static/app ] || [ -d dist/static/libs ] || [ -d dist/static/files ] \
-    || editor_fail "dist/static/ has none of the expected asset directories (app/, libs/, files/)."
+[ -s dist/static/index.html ] && [ -r dist/static/index.html ] \
+    || editor_fail "dist/static/index.html is missing, empty or unreadable."
+# Only execute the reviewed verifier in the plugin. The downloaded editor is data.
+make verify-editor
 EDITOR_VERSION="$(tr -d ' \t\r\n' < .editor-version 2>/dev/null || true)"
 EDITOR_VERSION="${EDITOR_VERSION#v}"
 [ -n "$EDITOR_VERSION" ] \

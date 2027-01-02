@@ -95,6 +95,13 @@ class provider implements
         // via grade_update() (track.php / lib.php), so declare that data flow.
         $collection->add_subsystem_link('core_grades', [], 'privacy:metadata:core_grades');
 
+        // The sandboxed package frame reads its files with a core user key that names the
+        // viewer and carries a one-way mark of the session it was made in
+        // (\mod_exelearning\local\content_grant). It expires within two hours, goes when
+        // that session logs out, and core removes a deleted user's keys, so there is
+        // nothing to export or erase here.
+        $collection->add_subsystem_link('core_userkey', [], 'privacy:metadata:core_userkey');
+
         return $collection;
     }
 

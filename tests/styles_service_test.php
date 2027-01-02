@@ -601,9 +601,8 @@ final class styles_service_test extends advanced_testcase {
     private function make_bundled_editor(array $themes): string {
         global $CFG;
         $src = make_temp_directory('mod_exelearning/bt-' . random_string(6)) . '/static';
-        make_writable_directory($src . '/app');
+        $this->getDataGenerator()->get_plugin_generator('mod_exelearning')->create_bundled_editor($src);
         make_writable_directory($src . '/data');
-        file_put_contents($src . '/index.html', 'x');
         file_put_contents($src . '/data/bundle.json.zst', "\x28\xb5\x2f\xfd");
         foreach ($themes as $dir => $xml) {
             make_writable_directory($src . '/files/perm/themes/base/' . $dir);

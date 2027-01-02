@@ -798,7 +798,7 @@ class track {
         }
         // The learner's device keeps this clock: one running ahead must not make an
         // answer later than any given after it, so none is later than the server's now.
-        $now = time() * 1000;
+        $now = (int) (microtime(true) * 1000);
         return array_map(static fn($at) => min((int) $at, $now), array_filter($times, 'is_numeric'));
     }
 

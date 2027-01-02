@@ -17,7 +17,7 @@
 /**
  * mod_exelearning tracking endpoint (SCORM bridge).
  *
- * Receives CMI pairs from the SCORM 1.2 shim that lives in `view.php` and hands
+ * Receives CMI pairs from the SCORM 1.2 relay on the activity page and hands
  * them to {@see \mod_exelearning\local\track::ingest()}, the shared scoring
  * pipeline (also used by the `save_track` web service for the mobile app). This
  * script only does the web-specific part: sesskey + capability authentication and
@@ -83,7 +83,8 @@ $location = \mod_exelearning\local\tracking_endpoint::store_location(
 // All scoring logic (normalisation, objectid routing, server-side overall
 // recompute, attempt cap and completion) lives in the shared, unit-tested
 // ingest() so the web and web-service paths cannot diverge.
-$result = \mod_exelearning\local\track::ingest($exelearning, $course, $cm, $USER->id, $payload, $ispreview);
+// Keep the session write lock through the commit so retries cannot race the receipt.
+$result = \mod_exelearning\local\tracking_endpoint::commit($exelearning, $course, $cm, $USER->id, $payload, $ispreview);
 
 // The JSON body carries the details either way; the status says whether to send again.
 $status = \mod_exelearning\local\tracking_endpoint::http_status($result);

@@ -34,7 +34,6 @@ jobs:
           mode: append-to-description
           github-token: ${{ secrets.GITHUB_TOKEN }}
           extra-text: >
-            ℹ️ The eXeLearning editor is fetched from the shared release and
-            unpacked into the plugin when the playground boots, so the first
-            load may take a few extra seconds. ELPX upload, viewer and preview
-            work normally.
+            ℹ️ Playground can demonstrate module setup and uploads. Editing
+            needs a compatible editor. If the demo cannot serve an opaque
+            frame, test playback and grading in an installed Moodle site.

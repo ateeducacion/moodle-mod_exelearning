@@ -36,11 +36,78 @@ use moodle_url;
  * proxies, browser history and diagnostic tooling, which turns a routine log dump into a
  * set of usable CSRF tokens; a POST body is not logged by any of them (SEC-04).
  *
- * The client side is js/scorm_tracker.js, which puts the key in the body it builds; the
+ * The client side is js/scorm_bridge_relay.js, which puts the key in the body it builds; the
  * server side is {@see self::require_body_sesskey()}, called by track.php after decoding
  * that body.
  */
 final class tracking_endpoint {
+    /**
+     * Submit a full score buffer after track.php has checked login, sesskey and capabilities.
+     *
+     * A beacon and an earlier fetch can arrive out of order. Moodle holds the
+     * session write lock for all of track.php. Remember a bounded receipt per
+     * view only after persistence, without storing CMI values or credentials.
+     * Other tabs still merge their answers under the user lock (DEC-193-01).
+     *
+     * @param \stdClass $exe Activity instance.
+     * @param \stdClass $course Course.
+     * @param \stdClass $cm Course module.
+     * @param int $userid Authenticated learner.
+     * @param array $payload Decoded tracker request.
+     * @param bool $ispreview Whether this is an authorised teacher preview.
+     * @return array Result for the relay.
+     */
+    public static function commit(
+        \stdClass $exe,
+        \stdClass $course,
+        \stdClass $cm,
+        int $userid,
+        array $payload,
+        bool $ispreview
+    ): array {
+        global $SESSION;
+
+        $view = $payload['view'] ?? null;
+        $sequence = $payload['sequence'] ?? null;
+        $token = $payload['session'] ?? null;
+        // Older clients, location reports and session touches have no sequence.
+        if (
+            $ispreview || empty($exe->gradeenabled) || !empty($exe->migrating)
+            || !is_string($view) || !preg_match('/^[a-zA-Z0-9]{32}$/D', $view)
+            || !is_string($token) || !preg_match('/^[a-zA-Z0-9_-]{1,40}$/D', $token)
+            || !is_int($sequence) || $sequence < 1
+        ) {
+            return track::ingest($exe, $course, $cm, $userid, $payload, $ispreview);
+        }
+
+        $key = hash('sha256', "{$exe->id}:{$exe->revision}:{$userid}:{$token}:{$view}");
+        $receipts = $SESSION->mod_exelearning_receipts ?? [];
+        $last = $receipts[$key] ?? null;
+        $digest = hash('sha256', serialize($payload));
+        if ($last && $sequence <= $last['sequence']) {
+            if (resume::session_revoked((int) $exe->id, $userid, $token)) {
+                return ['ok' => false, 'error' => 'attemptdeleted'];
+            }
+            if ($sequence < $last['sequence']) {
+                return ['ok' => true, 'noop' => true];
+            }
+            // Only an exact retry can use the earlier acknowledgement.
+            return $digest === $last['digest']
+                ? ['ok' => $last['ok'], 'attempt' => $last['attempt']]
+                : ['ok' => false, 'error' => 'sequenceconflict'];
+        }
+
+        $result = track::ingest($exe, $course, $cm, $userid, $payload, $ispreview);
+        if (isset($result['attempt'])) {
+            unset($receipts[$key]);
+            $receipts[$key] = [
+                'sequence' => $sequence, 'digest' => $digest, 'ok' => $result['ok'], 'attempt' => $result['attempt'],
+            ];
+            $SESSION->mod_exelearning_receipts = array_slice($receipts, -32, null, true);
+        }
+        return $result;
+    }
+
     /**
      * Confirms the session key carried in a decoded JSON request body.
      *
@@ -113,17 +180,14 @@ final class tracking_endpoint {
     }
 
     /**
-     * Builds the config handed to js/scorm_tracker.js createScormApi().
+     * Builds the config for the trusted relay in js/scorm_bridge_relay.js.
      *
      * @param int $cmid Course module id.
      * @param string $mode grading|preview (DEC-0-06).
      * @param string $session Attempt token, groups the writes of one attempt: a new one
      *        per page load, or the stored one when the visit continues an attempt.
-     * @param array $resume What the visit resumes (DEC-193-01): `cmi` and `itemscores`
-     *        (CMI values and results by objectid of the attempt it continues),
-     *        `contentbase` and `location` (URL the package is served from and the package
-     *        page the server remembers), `package` (the package served, named by its
-     *        content hash). Empty when it resumes nothing.
+     * @param array $resume Content base URL, remembered page and active package
+     *        hash (DEC-193-01). Empty when the visit resumes nothing.
      * @return array Config, JSON-encoded by the caller into the page.
      */
     public static function scorm_config(int $cmid, string $mode, string $session, array $resume = []): array {

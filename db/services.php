@@ -76,4 +76,13 @@ $functions = [
         'capabilities' => 'mod/exelearning:savetrack',
         'services'     => [MOODLE_OFFICIAL_MOBILE_SERVICE],
     ],
+    // Called by the activity page itself (js/content_grant_keeper.js), not by the app.
+    'mod_exelearning_renew_content_grant' => [
+        'classname'    => 'mod_exelearning\external\renew_content_grant',
+        'methodname'   => 'execute',
+        'description'  => 'Extend the read-only grant the package frame of an open activity page reads its files with.',
+        'type'         => 'write',
+        'ajax'         => true,
+        'capabilities' => 'mod/exelearning:view',
+    ],
 ];

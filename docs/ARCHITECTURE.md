@@ -9,8 +9,11 @@
 A teacher uploads an `.elpx` (a ZIP with `content.xml`). `lib.php` stores it and extracts
 it to a per-revision file area; `local\package` parses `content.xml` and enumerates the
 **gradable iDevices**; `lib.php` registers one Moodle grade item per iDevice
-(multi-`itemnumber`). At view time `view.php` serves the package inside a sandboxed
-iframe and injects a SCORM 1.2 `window.API` shim; learner interactions are POSTed to
+(multi-`itemnumber`). At view time `view.php` shows the package in a sandboxed,
+opaque-origin iframe that reads its files through `content.php` with a grant of its own
+(`local\content_grant`); each package page has a SCORM 1.2 `window.API`, and what it
+buffers crosses to the activity page over a validated `postMessage` bridge. From there
+learner interactions are POSTed to
 `track.php`, normalised and scored **server-side** by `local\track`, recorded as
 attempts by `local\attempts`, and pushed to the gradebook by `lib.php`. The same scoring
 pipeline backs the `save_track` web service. `classes/external` exposes the API surface;
@@ -25,7 +28,7 @@ pipeline backs the `save_track` web service. `classes/external` exposes the API 
 | **Package domain** | `classes/local/package.php`, `classes/local/package_manager.php`, `classes/local/zip_utils.php` | `package`: parse `content.xml`, detect gradable iDevices (`isScorm`), content hashing, XML hardening. `package_manager`: store/locate the ELPX (any itemid), validate `content.xml`, extract to `content/{revision}/`, activate a revision and prune superseded ones, build the package URL; `save_editor_package()` stages and activates an editor export (size limit, rollback on failure); `self_heal()` extracts/re-syncs a package stored without going through the form and `refresh_runtime()` re-extracts when the bundled SCORM runtime changed ([[DEC-105-01]]), both under the per-instance package lock. `zip_utils`: unsafe-entry and extraction-containment checks shared by every ZIP extraction site. | Pure parsing/detection (`package`) and filearea lifecycle (`package_manager`), testable in isolation; no UI coupling ([[DEC-71-01]]). |
 | **SCORM transforms** | `classes/local/scorm/scorm_injector.php`, `classes/local/scorm/idevice_patch.php` | `scorm_injector`: inject the SCORM wrapper `<script>` tags + `init()` into the extracted HTML. `idevice_patch`: drop the `body.exe-scorm` save guard from `form`/`scrambled-list` ([[DEC-13-11]]). | Serve-time package mutation isolated from `lib.php` ([[DEC-71-01]]); the known debt is unchanged (see below). |
 | **URLs** | `classes/local/urls.php` | Gradebook deep-link / grade-analysis / navigation-before-key builders. | Small URL helpers extracted from `lib.php` ([[DEC-71-01]]). Teacher-only content is no longer hidden by mutating the package: `view.php` appends the package's own `?exe-teacher=1` parameter when `teachermodevisible` is on. |
-| **Tracking domain** | `classes/local/track.php`, `classes/local/tracking_endpoint.php` | `track`: ingest tracking payloads: normalise/clamp scores, route by stable `objectid`, recompute the overall server-side, enforce attempt caps, drive completion. `tracking_endpoint`: build the `js/scorm_tracker.js` config and confirm the sesskey carried in the JSON body (SEC-04). | Single source of truth for scoring; reused by both `track.php` and the `save_track` web service so web and WS cannot diverge ([[DEC-26-02]]). Both halves of the sesskey contract live in one class so the invariant is reviewable in one place. |
+| **Tracking domain** | `classes/local/track.php`, `classes/local/tracking_endpoint.php` | `track`: ingest tracking payloads: normalise/clamp scores, route by stable `objectid`, recompute the overall server-side, enforce attempt caps, drive completion. `tracking_endpoint`: configure the parent relay, verify the session key in the JSON body (SEC-04) and order web retries. | Single source of truth for scoring; reused by both `track.php` and the `save_track` web service so web and WS cannot diverge ([[DEC-26-02]]). Both halves of the sesskey contract live in one class so the invariant is reviewable in one place. |
 | **Attempts domain** | `classes/local/attempts.php` | Attempt numbering (session-token grouping), upsert of `exelearning_attempt`, aggregation (highest/average/first/last/lowest). Access rules: `can_review()` (learner reviews own attempts per `reviewmode`) and `can_view_user_data()` (enrolment + separate-groups boundary for another user's data). | Encapsulates attempt rules and aggregation independent of transport; the access rules are shared by `view.php`/`report.php` and the attempt/grade web services so web and mobile enforce the same boundary. |
 | **Resume** | `classes/local/resume.php` | Where each learner left off (`exelearning_resume`): the package page the viewer reopens and the state of their unfinished attempt, validated against the package files and `exelearning_attempt` on every read ([[DEC-193-01]]). | Keeps the "is this attempt finished?" rule and the trust checks on browser-supplied data in one place, shared by `view.php`, `track.php` and `track::ingest()`. |
 | **Completion** | `classes/completion/custom_completion.php` | Module-level `completionstatusrequired` rule ([[DEC-69-01]]). | Moodle custom completion API; per-iDevice completion rules were rejected ([[DEC-67-01]]). |
@@ -57,7 +60,8 @@ then advance the pointer and prune) → `exelearning_sync_grade_items()`. See
 `docs/EMBEDDED_EDITOR.md`.
 
 **Delivery + grading (learner):**
-`view.php` (sandboxed iframe + `window.API` shim, config from `tracking_endpoint`) → iDevice JS (pipwerks SCORM 1.2) →
+`view.php` (sandboxed opaque-origin iframe, relay configured from `tracking_endpoint`) → iDevice JS (pipwerks SCORM 1.2) →
+`window.API` in the package page (`libs/exe_scorm_bridge.js`) → `postMessage` → `js/scorm_bridge_relay.js` →
 POST `track.php` (sesskey confirmed from the JSON body, SEC-04, +
 `require_capability('mod/exelearning:savetrack')`)
 → `local\track::ingest()` (normalise/clamp, objectid routing, server-side overall
@@ -93,8 +97,7 @@ The package HTML is mutated at extraction to inject the SCORM wrapper
 `view.php` uses the package's own `?exe-teacher=1` parameter. This couples the plugin to eXeLearning v4
 internals. It is recognised as the main debt and has a documented exit:
 serve-time transform ([[DEC-34-02]], deferred) → upstream option ([[DEC-36-01]]). The exit
-via an xAPI channel was tried and retired ([[DEC-122-01]]). The SCORM 1.2 shim in `view.php`
-is **not** debt.
+via an xAPI channel was tried and retired ([[DEC-122-01]]). The package frame provides the synchronous SCORM 1.2 API.
 
 ## Functional classification
 

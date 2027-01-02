@@ -89,19 +89,10 @@ $PAGE->set_heading($course->fullname);
 // Build the package URL for the editor to import.
 $packageurl = exelearning_get_package_url($exelearning, $context);
 
-// Build the save endpoint URL.
-$saveurl = new moodle_url('/mod/exelearning/editor/save.php');
-
 // Serve editor resources through static.php (slash arguments) to ensure
 // files are always accessible regardless of web server configuration.
 // Direct access to dist/static/ can fail on servers that block .zip, .md, etc.
 $editorbaseurl = $CFG->wwwroot . '/mod/exelearning/editor/static.php/' . $cm->id;
-
-// Embedded editing can be switched off site-wide (DEC-108-01); hiding the button
-// is not enough, a direct request to this bootstrap must be refused too.
-if (!exelearning_embedded_editor_enabled()) {
-    exelearning_editor_error_page(get_string('editordisabledbyadmin', 'mod_exelearning'));
-}
 
 // Read the editor template from the bundled installation (DEC-106-01).
 $editorindexsource = exelearning_get_embedded_editor_index_source();
@@ -112,6 +103,13 @@ if ($editorindexsource === null) {
         exelearning_editor_error_page(get_string('embeddednotinstalledcontactadmin', 'mod_exelearning'));
     }
 }
+
+// Embedded editing can be switched off site-wide (DEC-108-01); hiding the button
+// is not enough, a direct request to this bootstrap must be refused too.
+if (!exelearning_embedded_editor_enabled()) {
+    exelearning_editor_error_page(get_string('editordisabledbyadmin', 'mod_exelearning'));
+}
+
 $html = @file_get_contents($editorindexsource);
 if ($html === false || empty($html)) {
     exelearning_editor_error_page(get_string('editorreaderror', 'mod_exelearning'));
@@ -128,23 +126,12 @@ $html = preg_replace(
     $html
 );
 
-// Build Moodle configuration for the bridge script.
-$moodleconfig = json_encode([
-    'cmid' => $cm->id,
-    'contextid' => $context->id,
-    'sesskey' => sesskey(),
-    'packageUrl' => $packageurl ? $packageurl->out(false) : '',
-    'saveUrl' => $saveurl->out(false),
-    'activityName' => format_string($exelearning->name),
-    'wwwroot' => $CFG->wwwroot,
-    'editorBaseUrl' => $editorbaseurl,
-]);
-
 // Extract the origin (scheme + host) from wwwroot for postMessage trust.
 $parsedwwwroot = parse_url($CFG->wwwroot);
 $wwwrootorigin = $parsedwwwroot['scheme'] . '://' . $parsedwwwroot['host']
     . (!empty($parsedwwwroot['port']) ? ':' . $parsedwwwroot['port'] : '');
 
+// Draft previews use the editor's isolated local viewer (DEC-1-01).
 $embeddingconfig = json_encode([
     'basePath' => $editorbaseurl,
     'parentOrigin' => $wwwrootorigin,
@@ -155,16 +142,10 @@ $embeddingconfig = json_encode([
         'saveButton' => true,
         'userMenu' => true,
     ],
+    'themeRegistryOverride' => \mod_exelearning\local\styles_service::build_theme_registry_override(),
     'platform' => 'moodle',
     'pluginVersion' => get_config('mod_exelearning', 'version'),
 ]);
-
-// Approved style registry consumed by the editor's themeRegistryOverride
-// hook (see exelearning/exelearning#1722). Filters built-ins, appends
-// admin-uploaded styles, and blocks install-from-content paths.
-$themeoverride = json_encode(
-    \mod_exelearning\local\styles_service::build_theme_registry_override()
-);
 
 // Editor UI locale matching the Moodle user's current language (null when the
 // bundled editor does not ship it).
@@ -173,16 +154,8 @@ $editorlocale = json_encode(
 );
 
 // Inject configuration scripts before </head>.
-// The static editor boot sequence reassigns window.eXeLearning and
-// window.eXeLearning.config repeatedly (the inline script in index.html
-// resets the whole object, and app.bundle.js later parses 'config' from a
-// JSON string back into an object), so a plain assignment of
-// themeRegistryOverride never reaches the editor. Wrap the injection in a
-// self-restoring defineProperty getter/setter so the override and the
-// userStyles mirror survive every reset.
 $configscript = <<<EOT
 <script>
-    window.__MOODLE_EXE_CONFIG__ = $moodleconfig;
     window.__EXE_EMBEDDING_CONFIG__ = $embeddingconfig;
 
     // The static editor takes its UI language (menus and iDevice names) from
@@ -208,55 +181,12 @@ $configscript = <<<EOT
         }
     })();
 
-    (function() {
-        var OVERRIDE = $themeoverride;
-        function injectConfig(cfg) {
-            if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) return cfg;
-            cfg.themeRegistryOverride = OVERRIDE;
-            // Mirror blockImportInstall onto the pre-existing userStyles
-            // flag (ONLINE_THEMES_INSTALL) so the install-from-project
-            // modal is also suppressed end-to-end.
-            cfg.userStyles = OVERRIDE && OVERRIDE.blockImportInstall ? 0 : 1;
-            return cfg;
-        }
-        function trapConfig(target) {
-            if (!target || typeof target !== "object") return;
-            var stored = injectConfig(target.config);
-            try {
-                Object.defineProperty(target, "config", {
-                    configurable: true,
-                    enumerable: true,
-                    get: function() { return stored; },
-                    set: function(v) { stored = injectConfig(v); }
-                });
-            } catch (e) {
-                target.config = stored;
-            }
-        }
-        var rootValue = window.eXeLearning;
-        trapConfig(rootValue);
-        try {
-            Object.defineProperty(window, "eXeLearning", {
-                configurable: true,
-                get: function() { return rootValue; },
-                set: function(v) { rootValue = v; trapConfig(v); }
-            });
-        } catch (e) {
-            window.eXeLearning = rootValue || {};
-            trapConfig(window.eXeLearning);
-        }
-    })();
-
     // The static editor's ResourceFetcher rejects on missing CSS / iDevice
     // resources, which surfaces as an "Uncaught (in promise)" that aborts
     // the Yjs theme bind and leaves the editor unresponsive. WP and Omeka-S
     // ship the same workaround: swallow 404s on .css / idevices URLs and
     // return an empty stylesheet so the editor keeps booting.
-    // Unlike those embedders, navigator.serviceWorker.register is deliberately
-    // left untouched: the preview renders through the editor's preview-sw.js,
-    // and without it the editor's blob: fallback loses the theme images
-    // (exelearning/exelearning issue 2476). The editor already catches a failed
-    // registration and falls back on its own, so no stub is needed.
+    // The editor manages its own workers and preview resources.
     (function() {
         var originalFetch = window.fetch;
         if (originalFetch) {
@@ -342,4 +272,8 @@ $html = str_replace('</body>', $bridgescript . "\n" . '</body>', $html);
 // Output the processed HTML.
 header('Content-Type: text/html; charset=utf-8');
 header('X-Frame-Options: SAMEORIGIN');
+// This page's address carries the sesskey, and the editor frames what the author wrote
+// (the preview): what it frames or requests learns the site's origin and no more. The
+// origin stays because video providers refuse a player that sends no referrer at all.
+header('Referrer-Policy: strict-origin');
 echo $html;

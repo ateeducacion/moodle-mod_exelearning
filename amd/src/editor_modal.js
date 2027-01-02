@@ -114,46 +114,6 @@ const persistUpdatedPackageUrl = (newUrl) => {
 };
 
 /**
- * Rewrite the revision segment of a content URL and add a cache buster.
- *
- * @param {string} url The original content URL.
- * @param {number|string} revision The new revision number.
- * @returns {string} The updated URL, or the original if it cannot be rewritten.
- */
-const updateContentUrlRevision = (url, revision) => {
-    if (!url || !revision) {
-        return url;
-    }
-    const normalizedRevision = String(revision).replace(/[^0-9]/g, '');
-    if (!normalizedRevision) {
-        return url;
-    }
-    const updated = url.replace(/(\/mod_exelearning\/content\/)(\d+)(\/)/, `$1${normalizedRevision}$3`);
-    if (updated === url) {
-        return url;
-    }
-    const separator = updated.includes('?') ? '&' : '?';
-    return `${updated}${separator}v=${normalizedRevision}-${Date.now()}`;
-};
-
-/**
- * Refresh the activity content iframe so it points at the new revision.
- *
- * @param {number|string} revision The new revision number.
- * @returns {void}
- */
-const refreshActivityIframe = (revision) => {
-    const activityIframe = document.getElementById('exelearningobject');
-    if (!activityIframe || !activityIframe.src) {
-        return;
-    }
-    const refreshedSrc = updateContentUrlRevision(activityIframe.src, revision);
-    if (refreshedSrc && refreshedSrc !== activityIframe.src) {
-        activityIframe.src = refreshedSrc;
-    }
-};
-
-/**
  * Set the save button label from a language string, with a fallback.
  *
  * @param {string} key The language string key.
@@ -184,6 +144,7 @@ const createLoadingModal = async() => {
     modal.id = 'exeweb-loading-modal';
     // Announced: while it shows, the editor cannot be closed (see close()).
     modal.setAttribute('role', 'status');
+    modal.tabIndex = -1;
 
     let savingText = 'Saving...';
     let waitText = 'Please wait while the file is being saved.';
@@ -222,6 +183,7 @@ const showLoadingModal = async() => {
         document.body.appendChild(modal);
     }
     loadingModal.classList.add('is-visible');
+    loadingModal.focus();
 };
 
 /**
@@ -295,7 +257,9 @@ const setSavingState = async(saving) => {
     if (!saveBtn) {
         return;
     }
-    saveBtn.disabled = saving;
+    // The shortcut can leave the caret behind the overlay until the activity reloads.
+    iframe.inert = saving;
+    saveBtn.disabled = saving || !current.ready;
     if (saving) {
         await setSaveLabel('saving', 'Saving...');
         if (session === current) {
@@ -316,7 +280,7 @@ const setSavingState = async(saving) => {
 const uploadExportedFile = async(payload) => {
     const current = session;
     const bytes = payload?.bytes;
-    if (!bytes) {
+    if (!(bytes instanceof ArrayBuffer || ArrayBuffer.isView(bytes)) || !bytes.byteLength) {
         throw new Error('Missing export bytes');
     }
 
@@ -356,7 +320,6 @@ const uploadExportedFile = async(payload) => {
 
     const updatedPackageUrl = updatePackageUrlRevision(session.packageUrl, result.revision);
     persistUpdatedPackageUrl(updatedPackageUrl);
-    refreshActivityIframe(result.revision);
 
     hasUnsavedChanges = false;
     await setSaveLabel('savedsuccess', 'Saved successfully');
@@ -374,15 +337,16 @@ const uploadExportedFile = async(payload) => {
 };
 
 /**
- * Show (or clear, with an empty detail) a save failure in the overlay header.
+ * Show (or clear, with an empty detail) an editor failure in the overlay header.
  *
  * Rendered inside the overlay because it sits above Moodle's page notifications
  * and modals (z-index 9999), which would otherwise be hidden behind it.
  *
  * @param {string} detail The error detail, or '' to clear the message.
+ * @param {string} key The language string for the error.
  * @returns {Promise<void>}
  */
-const showSaveError = async(detail) => {
+const showEditorError = async(detail, key = 'editorsavefailed') => {
     const element = errorBox;
     const version = ++errorVersion;
     if (!errorBox) {
@@ -395,7 +359,7 @@ const showSaveError = async(detail) => {
     }
     let text = detail;
     try {
-        text = await getString('editorsavefailed', 'mod_exelearning', detail);
+        text = await getString(key, 'mod_exelearning', detail);
     } catch {
         // Show the detail alone.
     }
@@ -415,7 +379,7 @@ const showSaveError = async(detail) => {
 const handleSaveFailure = async(error) => {
     const current = session;
     Log.error('[editor_modal] Save failed:', error);
-    await showSaveError(String(error?.message || error || 'Error'));
+    await showEditorError(String(error?.message || error || 'Error'));
     // A late export may have started its upload meanwhile: that keeps the save locked.
     if (session === current && !current.uploading) {
         await setSavingState(false);
@@ -428,7 +392,7 @@ const handleSaveFailure = async(error) => {
  * @returns {Promise<void>}
  */
 const requestExport = async() => {
-    if (isSaving || !iframe?.contentWindow) {
+    if (!session?.ready || isSaving || !iframe?.contentWindow) {
         return;
     }
 
@@ -436,7 +400,7 @@ const requestExport = async() => {
     // Lock and replace the request synchronously, before translations or a second save
     // shortcut can run: an earlier export arriving meanwhile is no longer answerable.
     current.requestId = nextRequestId('export');
-    showSaveError('');
+    showEditorError('');
     await setSavingState(true);
     if (session !== current) {
         return;
@@ -491,6 +455,8 @@ const handleBridgeMessage = async(event) => {
 
     switch (data.type) {
         case 'EXELEARNING_READY':
+            session.ready = false;
+            saveBtn.disabled = true;
             postToEditor({
                 type: 'CONFIGURE',
                 requestId: nextRequestId('configure'),
@@ -504,14 +470,21 @@ const handleBridgeMessage = async(event) => {
             });
             break;
 
+        case 'DOCUMENT_LOAD_ERROR':
         case 'DOCUMENT_LOADED':
-            if (saveBtn && !isSaving) {
-                saveBtn.disabled = false;
+            session.ready = data.type === 'DOCUMENT_LOADED' && (!session.packageUrl || data.projectImported === true);
+            saveBtn.disabled = isSaving || !session.ready;
+            if (!session.ready) {
+                await showEditorError('Could not open the package. Saving is disabled.', 'editorloadfailed');
+            } else if (data.isDirty) {
+                hasUnsavedChanges = true;
             }
             break;
 
-        case 'DOCUMENT_CHANGED':
-            hasUnsavedChanges = true;
+        case 'EXELEARNING_EVENT':
+            if (data.event === 'PROJECT_DIRTY') {
+                hasUnsavedChanges = true;
+            }
             break;
 
         case 'EXPORT_FILE':
@@ -531,7 +504,7 @@ const handleBridgeMessage = async(event) => {
             // by the teacher waits for it (see close()), and the notice of a timeout that
             // is still being translated is not shown over it.
             current.uploading = true;
-            showSaveError('');
+            showEditorError('');
             let failure = null;
             try {
                 if (!isSaving) {
@@ -644,9 +617,16 @@ export const open = async(cmid, editorUrl, activityName, packageUrl, saveUrl, se
         return;
     }
 
+    // Close the external media player of this page, if one is open: its video
+    // would go on playing under the editor overlay about to open.
+    if (window.exeMediaHost && typeof window.exeMediaHost.closeAll === 'function') {
+        window.exeMediaHost.closeAll();
+    }
+
     editorOrigin = getOrigin(editorUrl);
     session = {
         controller: new AbortController(),
+        ready: false,
         cmid,
         editorUrl,
         packageUrl: packageUrl || '',

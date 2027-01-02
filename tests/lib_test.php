@@ -1622,7 +1622,12 @@ final class lib_test extends advanced_testcase {
             'packagefilepath' => $this->make_titled_package($blocks),
             'grademodel' => EXELEARNING_GRADEMODEL_PERITEM,
         ]);
-        $items = $DB->get_records_menu('exelearning_grade_item', ['exelearningid' => $instance->id], '', 'objectid, itemnumber');
+        $items = $DB->get_records_menu(
+            'exelearning_grade_item',
+            ['exelearningid' => $instance->id],
+            'itemnumber ASC',
+            'objectid, itemnumber'
+        );
         $cm = get_coursemodule_from_instance('exelearning', $instance->id, 0, false, MUST_EXIST);
         $course = $DB->get_record('course', ['id' => $instance->course], '*', MUST_EXIST);
         $student = $this->getDataGenerator()->create_and_enrol($course, 'student');

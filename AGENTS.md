@@ -8,8 +8,9 @@ supported version to follow an external example.
 ## Orientation
 
 - `lib.php` exposes callbacks; implementation lives in `classes/local/` and `classes/grades/`.
-- `view.php` + `js/scorm_tracker.js` → `track.php` → `classes/local/track.php` →
-  attempts, gradebook and completion. The mobile API shares `track::ingest()`.
+- In-frame `js/scorm_tracker.js` + shim → parent `js/scorm_bridge_relay.js` in
+  `view.php` → `track.php` → `tracking_endpoint::commit()` → `track::ingest()` →
+  attempts, gradebook and completion. Mobile clients share `track::ingest()`.
 - `classes/local/package.php` interprets manifests; `package_manager.php` manages
   revisions and extraction; `editor/` integrates the prebuilt editor in `dist/static/`.
 - Code and tests define current behavior. Consult [ARCHITECTURE](docs/ARCHITECTURE.md)
@@ -21,8 +22,10 @@ supported version to follow an external example.
 - SCORM 1.2 is the only browser tracking channel (DEC-122-01). Do not restore xAPI,
   LRS, cmi5 or eXeLearning Online without an explicit scope change.
 - Preserve the native sidebar, preview/grading separation and activity permissions.
-  The same-origin sandbox has accepted risks and real bridge dependencies; consult
-  [TRACKING](docs/TRACKING.md) before changing iframe permissions.
+  The package viewer is a sandboxed opaque-origin iframe (DEC-1-01) that
+  reaches Moodle only through its `postMessage` bridges; consult
+  [TRACKING](docs/TRACKING.md) before changing iframe permissions, a bridge or how
+  package files are served.
 - Only ODE 2.0 v4; no legacy `.elp` or `iteexe_online`. Do not vendor external
   repositories into plugin code. Authorized skills under `.agents/` are development
   tooling excluded from the ZIP, not production dependencies.

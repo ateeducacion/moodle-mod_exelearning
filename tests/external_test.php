@@ -23,7 +23,9 @@ use mod_exelearning\external\view_exelearning;
 use mod_exelearning\external\get_exelearning_access_information;
 use mod_exelearning\external\get_user_attempts;
 use mod_exelearning\external\get_user_grades;
+use mod_exelearning\external\renew_content_grant;
 use mod_exelearning\external\save_track;
+use mod_exelearning\local\content_grant;
 
 /**
  * Tests for the mod_exelearning external (mobile) web services.
@@ -41,6 +43,7 @@ use mod_exelearning\external\save_track;
  * @covers     \mod_exelearning\external\get_user_attempts
  * @covers     \mod_exelearning\external\get_user_grades
  * @covers     \mod_exelearning\external\save_track
+ * @covers     \mod_exelearning\external\renew_content_grant
  */
 final class external_test extends advanced_testcase {
     /** @var \stdClass */
@@ -111,6 +114,61 @@ final class external_test extends advanced_testcase {
 
         $this->expectException(\moodle_exception::class);
         view_exelearning::execute($this->instance->id);
+    }
+
+    /**
+     * The activity page can give its own viewer's grant more time, and nobody else's.
+     */
+    public function test_renew_content_grant_extends_the_callers_grant_only(): void {
+        global $DB;
+        $cm = get_coursemodule_from_instance('exelearning', $this->instance->id, 0, false, MUST_EXIST);
+        $revision = (int) $DB->get_field('exelearning', 'revision', ['id' => $this->instance->id]);
+        $url = content_grant::url((int) $cm->id, $revision, (int) $this->student->id)->out(false);
+        $request = content_grant::parse(substr($url, strpos($url, 'content.php') + strlen('content.php')));
+        $token = $request->token;
+        $DB->set_field('user_private_key', 'validuntil', time() - 1, ['value' => $request->key]);
+
+        $this->setUser($this->other);
+        $refused = renew_content_grant::execute((int) $cm->id, $token);
+        $this->assertSame(0, $refused['lifetime']);
+
+        $this->setUser($this->student);
+        $result = external_api::clean_returnvalue(
+            renew_content_grant::execute_returns(),
+            renew_content_grant::execute((int) $cm->id, $token)
+        );
+        $this->assertEqualsWithDelta(content_grant::expiry(time()) - time(), $result['lifetime'], 2);
+        $this->assertGreaterThan(HOURSECS - 2, $result['lifetime']);
+        $this->assertEquals(
+            $this->student->id,
+            validate_user_key($request->key, content_grant::stored_script($request), (int) $cm->id)->userid
+        );
+    }
+
+    /**
+     * A grant for a revision that has been replaced is not extended: the page must reload.
+     */
+    public function test_renew_content_grant_refuses_a_replaced_revision(): void {
+        global $DB;
+        $cm = get_coursemodule_from_instance('exelearning', $this->instance->id, 0, false, MUST_EXIST);
+        $revision = (int) $DB->get_field('exelearning', 'revision', ['id' => $this->instance->id]);
+        $url = content_grant::url((int) $cm->id, $revision, (int) $this->student->id)->out(false);
+        $token = content_grant::parse(substr($url, strpos($url, 'content.php') + strlen('content.php')))->token;
+        $DB->set_field('exelearning', 'revision', $revision + 1, ['id' => $this->instance->id]);
+
+        $this->setUser($this->student);
+        $this->assertSame(0, renew_content_grant::execute((int) $cm->id, $token)['lifetime']);
+    }
+
+    /**
+     * Someone who may not view the activity cannot extend anything on it.
+     */
+    public function test_renew_content_grant_requires_access_to_the_activity(): void {
+        $cm = get_coursemodule_from_instance('exelearning', $this->instance->id, 0, false, MUST_EXIST);
+        $this->setUser($this->getDataGenerator()->create_user());
+
+        $this->expectException(\moodle_exception::class);
+        renew_content_grant::execute((int) $cm->id, 'abc123');
     }
 
     public function test_get_by_courses_lists_instance_for_student(): void {

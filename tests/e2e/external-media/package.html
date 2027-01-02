@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Package page</title>
+<style>:root { --package-accent: teal; }</style>
+<script>document.documentElement.dataset.packageOrigin = window.origin;</script>
+<!-- The part of the policy content.php sends with every package document
+     (player_iframe::content_headers()) that this page depends on: without it the browser
+     asks each provider for its frame before any script can take the frame away. -->
+<meta http-equiv="Content-Security-Policy" content="frame-src 'self'">
+<!-- What package_manager installs in every package as libs/exe-external-media-child.min.js. -->
+<script src="/js/exe_external_media/exe-external-media-child.min.js"></script>
+</head>
+<body>
+<iframe id="yt" title="A film" src="https://www.youtube.com/embed/aqz-KE-bpKQ?start=12" width="480" height="270"></iframe>
+<iframe id="dm" src="https://www.dailymotion.com/embed/video/x8abc12" width="480" height="270"></iframe>
+<iframe id="other" src="https://example.com/embed" width="300" height="200"></iframe>
+<iframe id="pdf" src="local.pdf" width="300" height="200"></iframe>
+<div id="area" style="width: 480px; height: 270px; background: #222;"></div>
+<button id="drive" type="button">Ask for a video to drive</button>
+<button id="drive-beside" type="button">Ask for a video with no place for it</button>
+<button id="full" type="button">Fullscreen</button>
+<output id="heard"></output>
+<output id="screen"></output>
+<script>
+// What the interactive-video iDevice and the question games do: ask this page's host for a
+// video by id, to be played in their own video area. Without an element, it has no place here.
+function drive(element) {
+    var heard = document.getElementById('heard');
+    var request = { provider: 'youtube', videoId: 'aqz-KE-bpKQ' };
+    if (element) { request.element = element; request.controls = false; }
+    window.exeExternalMediaChild.media.openMedia(request).then(function (media) {
+        if (!media) { heard.textContent = 'no host'; return; }
+        heard.textContent = 'asked ';
+        media.on('closed', function () { heard.textContent += 'closed '; });
+        media.on('error', function (event) { heard.textContent += 'error:' + event.code + ' '; });
+    });
+}
+document.getElementById('drive').addEventListener('click', function () {
+    drive(document.getElementById('area'));
+});
+document.getElementById('drive-beside').addEventListener('click', function () { drive(null); });
+// What a game's own fullscreen button does.
+document.getElementById('full').addEventListener('click', function () {
+    var screen = document.getElementById('screen');
+    document.getElementById('area').requestFullscreen().then(
+        function () { screen.textContent = 'fullscreen'; },
+        function () { screen.textContent = 'refused'; }
+    );
+});
+</script>
+<a href="https://example.org/reference" target="_blank">Reference</a>
+</body>
+</html>

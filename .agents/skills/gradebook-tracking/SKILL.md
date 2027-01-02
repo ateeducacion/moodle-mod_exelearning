@@ -5,7 +5,8 @@ description: Change or debug SCORM, attempts, gradebook, completion and tracking
 
 # Grades and tracking
 
-Trace `view.php` / `js/scorm_tracker.js` → `track.php` /
+Trace `js/scorm_tracker.js` → `js/scorm_bridge_shim.js` → parent relay
+`js/scorm_bridge_relay.js` in `view.php` → `track.php` /
 `classes/local/tracking_endpoint.php` → `classes/local/track.php` →
 `classes/local/attempts.php` and `classes/grades/`. `classes/external/save_track.php`
 reuses `track::ingest()`. Read `docs/GRADEBOOK.md` for columns/recalculation and
@@ -36,5 +37,6 @@ Preserve these invariants:
 
 Candidate tests: `track_test.php`, `attempts_test.php`, `grades_test.php`,
 `grademodel_test.php`, `completion_test.php`, `external_test.php`,
-`local/tracking_endpoint_test.php` and `tests/js/scorm_tracker.test.js`.
+`local/tracking_endpoint_test.php`, `local/resume_test.php`,
+`tests/js/scorm_bridge.test.js` and `tests/js/scorm_tracker.test.js`.
 Select by impact; reuse grade-related Behat scenarios for visible workflows.
